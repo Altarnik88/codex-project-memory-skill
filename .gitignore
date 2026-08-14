@@ -1,0 +1,6 @@
+node_modules/
+.codex/project-memory/
+coverage/
+*.tmp
+*.log
+.DS_Store

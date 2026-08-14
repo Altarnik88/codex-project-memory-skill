@@ -1,0 +1,29 @@
+{
+  "name": "codex-project-memory-skill",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Public source package for the unofficial Project Memory Skill for Codex",
+  "type": "module",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Altarnik88/codex-project-memory-skill.git"
+  },
+  "homepage": "https://github.com/Altarnik88/codex-project-memory-skill#readme",
+  "bugs": {
+    "url": "https://github.com/Altarnik88/codex-project-memory-skill/issues"
+  },
+  "packageManager": "npm@11.17.0",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "test": "node .codex/skills/project-memory/scripts/test-project-memory.mjs",
+    "validate": "node scripts/validate-package.mjs",
+    "check": "npm run validate && npm test",
+    "audit:dev": "npm audit --audit-level=high"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Memory"
+  short_description: "Inspect and checkpoint bounded project context"
+  default_prompt: "Use $project-memory to inspect, validate, and safely checkpoint bounded project context."
