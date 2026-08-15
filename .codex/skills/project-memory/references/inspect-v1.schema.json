@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openai.example/project-memory/inspect-v1.schema.json",
+  "title": "Project Memory stable inspect v1",
+  "oneOf": [
+    { "$ref": "#/$defs/CoordinatorView" },
+    { "$ref": "#/$defs/HandoffView" }
+  ],
+  "$defs": {
+    "Warning": { "type": "object", "additionalProperties": false, "required": ["code", "message"], "properties": { "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 80 }, "message": { "$ref": "https://openai.example/project-memory/v2-contract.schema.json#/$defs/Text" } } },
+    "Summary": { "type": "object", "additionalProperties": false, "required": ["id", "title", "execution", "verification", "acceptance", "freshness"], "properties": { "id": { "$ref": "https://openai.example/project-memory/v2-contract.schema.json#/$defs/Id" }, "title": { "$ref": "https://openai.example/project-memory/v2-contract.schema.json#/$defs/Text" }, "execution": { "enum": ["planned", "in_progress", "implemented", "blocked", "failed", "completed", "abandoned", "active", "achieved", "retired"] }, "verification": { "enum": ["not_run", "passed", "failed", "inconclusive", "not_applicable"] }, "acceptance": { "enum": ["pending", "accepted", "rejected", "not_requested"] }, "freshness": { "enum": ["fresh", "stale", "unknown", "not_applicable"] } } },
+    "Base": { "type": "object", "required": ["schemaVersion", "view", "generatedAt", "project", "finalGoal", "criteria", "tasks", "attention", "boundaries", "nextActions", "warnings"], "properties": { "schemaVersion": { "const": "inspect-v1" }, "view": { "enum": ["coordinator", "handoff"] }, "generatedAt": { "$ref": "https://openai.example/project-memory/v2-contract.schema.json#/$defs/Timestamp" }, "project": { "$ref": "https://openai.example/project-memory/v2-contract.schema.json#/$defs/ProjectDef" }, "finalGoal": { "$ref": "#/$defs/Summary" }, "criteria": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/Summary" } }, "tasks": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/Summary" } }, "attention": { "type": "array", "maxItems": 50, "items": { "$ref": "https://openai.example/project-memory/v2-contract.schema.json#/$defs/Text" } }, "boundaries": { "type": "array", "maxItems": 50, "items": { "$ref": "https://openai.example/project-memory/v2-contract.schema.json#/$defs/Text" } }, "nextActions": { "type": "array", "maxItems": 50, "items": { "$ref": "https://openai.example/project-memory/v2-contract.schema.json#/$defs/Text" } }, "warnings": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/Warning" } } } },
+    "CoordinatorView": { "allOf": [{ "$ref": "#/$defs/Base" }, { "type": "object", "unevaluatedProperties": false, "properties": { "view": { "const": "coordinator" } } }] },
+    "HandoffView": { "allOf": [{ "$ref": "#/$defs/Base" }, { "type": "object", "unevaluatedProperties": false, "required": ["handoff", "evidenceLocators"], "properties": { "view": { "const": "handoff" }, "handoff": { "$ref": "https://openai.example/project-memory/v2-contract.schema.json#/$defs/HandoffDef" }, "evidenceLocators": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 500 } } } }] }
+  }
+}

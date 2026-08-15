@@ -17,6 +17,30 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { SUITE_NAMES, SuiteSelectionError, discoverTests, runTestFiles, suiteFiles } from './tests/helpers/suite-aggregator.mjs';
+
+const testsDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), 'tests');
+
+const requestedSuiteIndex = process.argv.indexOf('--suite');
+if (requestedSuiteIndex !== -1) {
+  const requestedSuite = process.argv[requestedSuiteIndex + 1];
+  if (process.argv.length !== 4) {
+    console.error('project-memory tests: unknown or missing suite');
+    process.exit(2);
+  }
+  let files;
+  try {
+    files = suiteFiles(testsDirectory, requestedSuite);
+  } catch (error) {
+    if (!(error instanceof SuiteSelectionError)) throw error;
+    console.error(error.reason === 'unknown' ? 'project-memory tests: unknown or missing suite' : `project-memory tests: suite ${requestedSuite} is ${error.reason}`);
+    process.exit(2);
+  }
+  await runTestFiles(files);
+  console.log(`project-memory ${requestedSuite} suite: PASS (${files.length} file(s))`);
+  process.exit(0);
+}
+
 const helper = path.join(path.dirname(fileURLToPath(import.meta.url)), 'project-memory.mjs');
 const fixture = mkdtempSync(path.join(os.tmpdir(), 'project-memory-test-'));
 const outside = mkdtempSync(path.join(os.tmpdir(), 'project-memory-outside-'));
@@ -96,7 +120,7 @@ function cloneFixture(label, autocrlf = false) {
 
 try {
   let result = runFrom(['--version'], undefined, { cwd: outside });
-  assert(result.status === 0 && result.stdout.trim() === 'project-memory 1.0.0', '--version failed');
+  assert(result.status === 0 && result.stdout.trim() === 'project-memory 2.0.0', '--version failed');
 
   result = runFrom(['snapshot', 'template'], undefined, { cwd: outside });
   assert(result.status === 0, `snapshot template failed outside Git: ${result.stderr}`);
@@ -456,4 +480,13 @@ try {
   for (const root of disposableRoots) rmSync(root, { recursive: true, force: true });
   rmSync(fixture, { recursive: true, force: true });
   rmSync(outside, { recursive: true, force: true });
+}
+
+for (const suiteName of SUITE_NAMES) {
+  const directory = path.join(testsDirectory, suiteName);
+  let files;
+  try { files = discoverTests(directory); } catch { continue; }
+  if (!files.length) continue;
+  await runTestFiles(files);
+  console.log(`project-memory ${suiteName} suite: PASS (${files.length} file(s))`);
 }
