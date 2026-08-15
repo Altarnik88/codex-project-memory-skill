@@ -1,10 +1,14 @@
 # 03 — Fresh-chat continuity, freshness, inspect and bounded handoffs
 
 **Требования:** R03, R04, R05, R07, R08, R10, R11, R12, R13, R14, R15, R16, R17i, R18i
-**Blocked by:** 01
-**Волна:** 2
+**Blocked by:** 01R (и тем самым 01)
+**Волна:** 3
 **Status:** ready
 **Зона:** `.codex/skills/project-memory/scripts/lib/continuity/` · `.codex/skills/project-memory/scripts/tests/continuity/`
+
+## Retry contract и точные seams
+
+Это новый запуск с нуля после reviewed T01R, а не продолжение заблокированной wave-2 попытки. Исполнитель сначала проверяет current T01+T01R baseline и использует только D05: closed `inspect-v1.schema.json` с `inspectVersion:1`, structured store/project/attention/failure/feedback/evidence/drift/legacy branches и conditional coordinator/handoff views; v2 `history --subject` приходит через `handleInspectCommand({...context,operation:"history"},[])`; correct v1 inspect/history остаётся в `legacy-v1`. Запрещены local/shadow inspect schema, direct top-level event filter, CLI/core edit или narrative fallback при schema mismatch. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
 
 ## Что должно заработать
 
@@ -41,7 +45,7 @@
 
 ## Testing rules
 
-Use T01 schema/core/helpers and only continuity suite files. Freeze clock/Git/source inputs for deterministic assertions; cover negative clock skew and partial fingerprint. Exercise public CLI text/JSON, not only render functions. Run `--suite continuity`, then `npm run check` and `npm run audit:dev`. Do not edit closed inspect schema, aggregator or core; mismatch = `BLOCKED`.
+Use T01 core/helpers and the exact T01R D05 inspect/history seams; write only continuity suite files. Freeze clock/Git/source inputs for deterministic assertions; cover negative clock skew and partial fingerprint. Exercise public CLI text/JSON, not only render functions. Run `--suite continuity`, then `npm run check` and `npm run audit:dev`. Do not edit closed inspect schema, aggregator or core; mismatch = `BLOCKED`, never a local schema/parser workaround.
 
 ## Non-goals
 
@@ -52,7 +56,7 @@ Use T01 schema/core/helpers and only continuity suite files. Freeze clock/Git/so
 
 ## Security и WIP boundaries
 
-Bounded view is a privacy boundary: no raw event payload dump, unrelated feedback, absolute paths, secrets, logs or Graphify answers. Write only continuity module/tests. Do not install, edit shared seams/state/manifest/research, stage unrelated changes or push. Missing T01 contract = `BLOCKED`.
+Bounded view is a privacy boundary: no raw event payload dump, unrelated feedback, absolute paths, secrets, logs or Graphify answers. Write only continuity module/tests. Do not install, edit shared seams/state/manifest/research, stage unrelated changes or push. Missing/mismatched T01R D05 seam = `BLOCKED`; no workaround.
 
 ## Expected commit scope
 
@@ -68,5 +72,5 @@ FRESHNESS: <source/workspace/time aggregation verdict>
 ADVERSE HISTORY: <goal/task failure + feedback/retry verdict>
 TESTS: <continuity, npm check, audit verdicts>
 FILES: <only continuity zone>
-BLOCKERS/CONCERNS: <none or exact missing T01 seam>
+BLOCKERS/CONCERNS: <none or exact missing T01R D05 seam/dirty-zone overlap>
 ```

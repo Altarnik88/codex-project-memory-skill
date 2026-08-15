@@ -1,6 +1,6 @@
 # Интерфейсы: Project Memory v2
 
-**Ярус:** T2 · **тасков:** 5 · **волны:** 3
+**Ярус:** T2 · **тасков:** 6 · **волны:** 4
 
 Этот файл обязателен для каждого исполнителя. Таск не расширяет контракт и не редактирует чужую зону. Отсутствующая зависимость, несовместимый seam или потребность изменить shared-файл возвращается координатору как `BLOCKED`; исполнитель не устанавливает package, не обходит контракт и не «чинит заодно» соседнюю зону.
 
@@ -15,7 +15,7 @@
 | `render` | text and inspect JSON projections | `renderText(state,live)`, `renderInspectV1(state,live)` | stable ordering, warnings, truthfulness language |
 | `graphify-adapter` | bounded observation and allowlisted subprocess query | `observe(options) -> Receipt`, `query(options) -> OrientationResult` | env filtering, timeout/caps, tolerant top-level probe |
 
-Основной end-to-end seam — публичный CLI в synthetic Git repositories. Единственный внешний injectable seam — `GraphifyRunner`; он нужен для exact argv/env/timeout tests без Graphify и сети. Test aggregation создаётся T01 и после этого только обнаруживает suite-файлы рекурсивно; T02/T03/T04 не редактируют aggregator.
+Основной end-to-end seam — публичный CLI в synthetic Git repositories. Единственный внешний injectable seam — `GraphifyRunner`; он нужен для exact argv/env/timeout tests без Graphify и сети. Test aggregation создан T01 и после этого только обнаруживает suite-файлы рекурсивно; T01R добавляет ровно один targeted core seam test, а T02/T03/T04 не редактируют aggregator.
 
 ## Стек и версии
 
@@ -52,14 +52,16 @@ node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite graphi
 
 Aggregator рекурсивно открывает `.codex/skills/project-memory/scripts/tests/<suite>/*.test.mjs`; неизвестный/пустой suite отклоняется. Исполнитель запускает targeted suite после последнего изменения, затем перед commit — `npm run check` и `npm run audit:dev`. Не повторять неизменившийся check. Failure в чужой незавершённой wave-zone не чинить: зафиксировать имя check и вернуть coordinator-у.
 
-## Публичные контракты T01
+## Публичные контракты T01 + T01R
 
-T01 обязан оставить эти seams runnable и frozen для wave 2:
+Завершённый T01 оставляет runnable core, а T01R закрывает только подтверждённые integration gaps. После reviewed T01R commit эти seams frozen для wave 3:
 
 ```text
 core/store.mjs
   detectStoreVersion(root) -> "uninitialized"|1|2|"interrupted-migration"
   openStore(root,{mode:"read"|"write"}) -> StoreHandle
+  storePaths(root) -> {store,history,current,migrationMarker,historyV1,currentV1}
+  readV2Journal(root,{allowEmpty?,validateLegacyArchive?}) -> JournalRead
 
 core/domain-v2.mjs
   validateDraft(draft,state) -> ValidDraft | throws MemoryError
@@ -74,6 +76,10 @@ core/journal-v2.mjs
 core/cli.mjs
   main(argv,{stdin,stdout,stderr,clock?,git,graphifyRunner?}) -> Promise<number>|number
   clock is observable only for init/non-authorizing output; record freshness always uses internal system observation
+  migration context.operation = "migrate"|"validate-marker"|"validate-v1-archive"|"doctor-marker"
+  options.migrationAction = "start"|"resume"|"rollback"
+  continuity linked history = handleInspectCommand({...context,operation:"history"},[])
+  Graphify options = {graph,timeoutMs,passthrough}; passthrough begins after one required `--`
 
 migration/index.mjs
   handleMigrationCommand(context,args) -> exitCode
@@ -91,11 +97,10 @@ Closed schemas delivered by T01:
 ```text
 references/v2-contract.schema.json
 references/projection-v2.schema.json
-references/inspect-v1.schema.json
 assets/init-v2.template.json
 ```
 
-Wave-2 implementations may fill their own stub module but may not change function names, schema files, CLI routing, exit codes or aggregator. A seam defect is `BLOCKED` and a coordinator re-cut, never a cross-zone edit.
+T01R closes `references/inspect-v1.schema.json` against the complete structured envelope in the spec, including coordinator/handoff branches and all element definitions. Wave-3 implementations may fill their own stub module but may not change function names, schema files, CLI routing, exit codes or aggregator. A seam defect is `BLOCKED` and a coordinator re-cut, never a cross-zone edit.
 
 ## CLI/exit contract
 
@@ -110,13 +115,14 @@ Wave-2 implementations may fill their own stub module but may not change functio
 
 | Ticket | Wave | Exclusive write zone |
 |---|---:|---|
-| T01 | 1 | entrypoint; `scripts/lib/core/`; closed v2 schemas/template; test aggregator/helpers/core suite; seed-only `migration/index.mjs`, `continuity/index.mjs`, `graphify/index.mjs` |
-| T02 | 2 | `scripts/lib/migration/`; `scripts/tests/migration/` |
-| T03 | 2 | `scripts/lib/continuity/`; `scripts/tests/continuity/` |
-| T04 | 2 | `scripts/lib/graphify/`; `scripts/tests/graphify/` |
-| T05 | 3 | Skill/package documentation, rationale, security, examples, `.graphifyignore`, package validator/metadata; no runtime module/schema edits |
+| T01 (done) | 1 | entrypoint; `scripts/lib/core/`; closed v2 schemas/template; test aggregator/helpers/core suite; seed-only `migration/index.mjs`, `continuity/index.mjs`, `graphify/index.mjs` |
+| T01R | 2 | exact `core/cli.mjs`, `core/store.mjs`, `references/inspect-v1.schema.json`, `tests/core/integration-seams.test.mjs`; no other core/schema/test path |
+| T02 | 3 | `scripts/lib/migration/`; `scripts/tests/migration/` |
+| T03 | 3 | `scripts/lib/continuity/`; `scripts/tests/continuity/` |
+| T04 | 3 | `scripts/lib/graphify/`; `scripts/tests/graphify/` |
+| T05 | 4 | Skill/package documentation, rationale, security, examples, `.graphifyignore`, package validator/metadata; no runtime module/schema edits |
 
-T01 is the only sequential shared-seam writer. After its reviewed commit, ownership of the three stub directories transfers to T02/T03/T04. In wave 2 the zones are directory-disjoint; they may only read `core/`, schemas and aggregator. T05 starts only after all three wave-2 commits and may read runtime/tests but not edit them.
+T01 is complete. T01R is the only remaining sequential shared-seam writer and is blocked by T01; its four exact paths intentionally overlap only the earlier, finished T01 zone. After reviewed T01R, T02/T03/T04 restart from the current T01+T01R baseline in wave 3, own three directory-disjoint zones and may only read `core/`, schemas and aggregator. They do not reuse or work around a failed earlier wave-2 implementation; pre-existing overlap in an owned zone is `BLOCKED`, not permission to reset/delete it. T05 starts only after all three wave-3 commits and may read runtime/tests but not edit them.
 
 ## Security and WIP rules
 
@@ -129,9 +135,9 @@ T01 is the only sequential shared-seam writer. After its reviewed commit, owners
 
 ## Plan validation: merge, payback, neighbour, G3
 
-- **Merge pass:** five → five. T01 is a runnable vertical core and the only prerequisite; combining migration, continuity or Graphify would destroy safe wave-2 parallelism and mix independent failure domains. T05 must follow all runtime results to document only what exists.
-- **Payback:** each ticket owns a complete end-to-end behavior with 8+ acceptance checks; none is smaller than its fresh-context cost.
-- **Neighbour:** adjacent tickets have distinct zones and different public outcomes. T02/T03/T04 share no wave-2 write path. T01 seed overlap is sequential and explicit; T05 is wave 3.
+- **Merge pass:** six → six. T01R is justified by three confirmed shared-seam blockers and is the smallest single repair because splitting `cli/store/inspect-schema` would create mutually dependent core commits. Combining it with T02, T03 or T04 would reintroduce cross-zone writes; combining migration, continuity and Graphify would mix independent failure domains. T05 must follow all runtime results to document only what exists.
+- **Payback:** each ticket owns a complete end-to-end behavior with 8+ acceptance checks; T01R closes D04–D06 together because all are shared CLI/schema routing, while downstream tickets each repay a fresh context with a runnable behavior.
+- **Neighbour:** T01→T01R is deliberate sequential overlap on four exact paths. T02/T03/T04 share no wave-3 write path and have different public outcomes; T05 is wave 4 and owns no runtime/schema path.
 - **G3 forward:** R01–R18i all appear in at least one ticket; no live requirement is orphaned.
 - **G3 backward:** every ticket cites direct R requirements plus the attached architecture decisions from the spec; no free-floating subsystem.
 - **G3 complete:** every ticket has blocker, wave, exclusive zone and contract return. Interfaces are seeded before execution. State/manifest publication is deliberately not performed here because the parent task explicitly forbids edits to those files.
@@ -150,3 +156,12 @@ T01 is the only sequential shared-seam writer. After its reviewed commit, owners
 - Discovered contract D02: planned `task.revised` attaches newly declared task-owned criteria without dangling references; it preserves task goal/owner/visibility/requiredness and is forbidden after start.
 - Discovered contract D03: public callers cannot inject freshness authority into persistence; append/complete transitions re-observe live state through the internal journal/CLI seam.
 - D03 signature rule: `appendV2(root,draft)` rejects extra options. CLI `io.clock` remains observable for init/non-authorizing paths only and is ignored neither silently nor for record freshness.
+
+## Из таска 01R — frozen integration seams
+
+- D04 migration routing: parser exposes only `migrationAction=start|resume|rollback`; exact marker is `.codex/project-memory/MIGRATION.v1-to-v2.json`; marker-present `validate`/`doctor` route to migration operations, marker-present `inspect` fails exit 3, and migrated-v2 full validation uses the `readV2Journal(...,{validateLegacyArchive})` callback.
+- D04 store paths: `storePaths(root)` adds `migrationMarker`, `historyV1`, `currentV1`; neither `MIGRATION.json` nor archive presence alone is treated as the prepared marker.
+- D05 inspect contract: `inspect-v1.schema.json` is the closed structured envelope from the spec with exact coordinator/handoff conditional branches; narrative arrays cannot substitute for typed attention/failure/feedback/evidence/drift fields.
+- D05 history routing: v2 `history --subject` calls `handleInspectCommand({...context,operation:"history"},[])`; plain v2 history remains core and every valid v1 command remains on `legacy-v1` dispatch.
+- D06 Graphify routing: core parses repo-relative `--graph`, integer `--timeout-ms` (1000–30000, default 10000) and one required query delimiter `--`; only post-delimiter tokens become `options.passthrough` and unknown pre-delimiter flags still fail closed.
+- T02/T03/T04 consume these exact seams in wave 3. They may not reinterpret option names, add fallback parsing, edit core/schema, or salvage a workaround from the blocked earlier attempt.

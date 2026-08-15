@@ -1,10 +1,14 @@
 # 04 — Bounded Graphify observation and orientation query
 
 **Требования:** R09, R13, R17i, R18i
-**Blocked by:** 01
-**Волна:** 2
+**Blocked by:** 01R (и тем самым 01)
+**Волна:** 3
 **Status:** ready
 **Зона:** `.codex/skills/project-memory/scripts/lib/graphify/` · `.codex/skills/project-memory/scripts/tests/graphify/`
+
+## Retry contract и точные seams
+
+Это новый запуск с нуля после reviewed T01R, а не продолжение заблокированной wave-2 попытки. Исполнитель сначала проверяет current T01+T01R baseline и использует только D06: `handleGraphifyCommand(context,[subcommand])`; `context.options.graph`; integer `context.options.timeoutMs` 1000–30000 с default 10000; ordered `context.options.passthrough` только после обязательного single `--` у query. Core уже сохраняет unknown/duplicate/pre-delimiter flags fail-closed. Запрещены повторный argv parser, permissive unknown-flag fallback, shell string reconstruction или обход delimiter. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
 
 ## Что должно заработать
 
@@ -38,7 +42,7 @@ Project Memory работает без Graphify, а по явной команд
 
 ## Testing rules
 
-Use only injectable T01 `GraphifyRunner` and synthetic bounded graph files; no Graphify install, subprocess to a real binary, provider credential or network. Run `--suite graphify`, then `npm run check` and `npm run audit:dev`. Do not edit core/schema/aggregator/continuity/migration; missing receipt seam = `BLOCKED`.
+Use only injectable T01 `GraphifyRunner`, the exact T01R D06 parsed context and synthetic bounded graph files; no Graphify install, subprocess to a real binary, provider credential or network. Assert handler-to-runner exact argv/env/timeout without reparsing CLI. Run `--suite graphify`, then `npm run check` and `npm run audit:dev`. Do not edit core/schema/aggregator/continuity/migration; missing seam = `BLOCKED`, never a local parser/workaround.
 
 ## Non-goals
 
@@ -49,7 +53,7 @@ Use only injectable T01 `GraphifyRunner` and synthetic bounded graph files; no G
 
 ## Security и WIP boundaries
 
-Treat graph/query text as untrusted data. Never echo credentials or persist absolute interpreter/root paths, node/edge payloads, logs or provider env. Write only Graphify module/tests. No dependency install, state/manifest/research edits, unrelated staging or push. Missing T01 seam = `BLOCKED`.
+Treat graph/query text as untrusted data. Never echo credentials or persist absolute interpreter/root paths, node/edge payloads, logs or provider env. Write only Graphify module/tests. No dependency install, state/manifest/research edits, unrelated staging or push. Missing/mismatched T01R D06 seam = `BLOCKED`; no workaround.
 
 ## Expected commit scope
 
@@ -65,5 +69,5 @@ QUERY: <allowlist/env/timeout/cap/disclosure verdict>
 NO-AUTHORITY: <no payload persistence/source revalidation boundary>
 TESTS: <graphify, npm check, audit verdicts>
 FILES: <only graphify zone>
-BLOCKERS/CONCERNS: <none or exact missing T01 seam>
+BLOCKERS/CONCERNS: <none or exact missing T01R D06 seam/dirty-zone overlap>
 ```

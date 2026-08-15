@@ -2,7 +2,7 @@
 
 **Требования:** R01, R02, R03, R09, R10, R11, R13, R14, R17i, R18i
 **Blocked by:** 02, 03, 04
-**Волна:** 3
+**Волна:** 4
 **Status:** ready
 **Зона:** `.codex/skills/project-memory/SKILL.md` · `.codex/skills/project-memory/references/schema.md` · `.codex/skills/project-memory/references/security-workflow.md` · `.codex/skills/project-memory/references/v2-design-rationale.md` · `.codex/skills/project-memory/agents/openai.yaml` · `README.md` · `SECURITY.md` · `examples/` · `.graphifyignore` · `scripts/validate-package.mjs` · `package.json` · `package-lock.json`
 
@@ -41,11 +41,11 @@ Canonical Skill/package объясняет и демонстрирует тол�
 - [ ] `package.json` remains private/UNLICENSED, runtime dependency-free and Node `>=22 <25`; package-lock changes only if metadata mechanically requires them, never dependency expansion.
 - [ ] Existing v1 examples and public claims remain accurate; no research/autopilot/runtime-store/private data is packaged.
 - [ ] Final `npm run check` and `npm run audit:dev` pass on the integrated wave; direct targeted suites core/migration/continuity/graphify also pass once.
-- [ ] Exact diff contains only owned docs/package paths and reflects actual T01–T04 behavior; unknown environment-dependent claims remain UNKNOWN/BLOCKED, not PASS.
+- [ ] Exact diff contains only owned docs/package paths and reflects actual T01/T01R/T02–T04 behavior; unknown environment-dependent claims remain UNKNOWN/BLOCKED, not PASS.
 
 ## Testing rules
 
-Re-read T01–T04 contract returns and actual public CLI before writing docs. Validate every command/example against the integrated implementation. Run targeted suites once if integration changed; then `npm run check` and `npm run audit:dev`. Inspect exact diff and package file list. Do not repair runtime modules/tests/schemas: an inconsistency is `BLOCKED` and returns to the owning ticket.
+Re-read T01, T01R and T02–T04 contract returns and actual public CLI before writing docs. Validate every command/example against the integrated implementation. Run targeted suites once if integration changed; then `npm run check` and `npm run audit:dev`. Inspect exact diff and package file list. Do not repair runtime modules/tests/schemas: an inconsistency is `BLOCKED` and returns to the owning ticket.
 
 ## Non-goals
 
