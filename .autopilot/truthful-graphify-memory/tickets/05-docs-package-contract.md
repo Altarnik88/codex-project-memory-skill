@@ -1,0 +1,77 @@
+# 05 — Audited rationale, Skill/package contract and final verification
+
+**Требования:** R01, R02, R03, R09, R10, R11, R13, R14, R17i, R18i
+**Blocked by:** 02, 03, 04
+**Волна:** 3
+**Status:** ready
+**Зона:** `.codex/skills/project-memory/SKILL.md` · `.codex/skills/project-memory/references/schema.md` · `.codex/skills/project-memory/references/security-workflow.md` · `.codex/skills/project-memory/references/v2-design-rationale.md` · `.codex/skills/project-memory/agents/openai.yaml` · `README.md` · `SECURITY.md` · `examples/` · `.graphifyignore` · `scripts/validate-package.mjs` · `package.json` · `package-lock.json`
+
+## Что должно заработать
+
+Canonical Skill/package объясняет и демонстрирует только реально реализованный v2: startup/handoff protocol, four truth axes, adverse outcomes, migration recovery и bounded Graphify boundary. Primary-source rationale сравнивает альтернативы и показывает, почему выбранный дизайн выигрывает. Package validator связывает schemas/templates/docs/examples/tests; полный check/audit даёт финальный release verdict без переупаковки Autopilot research в runtime.
+
+## Из брифа, дословно
+
+> «Нужно проанализировать наш Skill и найти лучшие решения для создания и сохранения лучшей памяти проекта»
+>
+> «главный агенты, суб-агенты, агенты в новых чаты точно понимали, что нужно делать и критерии качества работы»
+>
+> «наш Skill также был совместим с https://github.com/Graphify-Labs/graphify»
+>
+> «И главное агенты должны быть честны со мной на счет проделанной работы»
+
+## Разделы спецификации
+
+«Аудит и обоснование выбранного дизайна»; «Канонический startup и handoff protocol»; «CLI и поведение»; «Inspect и rendering»; «Graphify»; «Безопасность»; «Критерии сборки и проверки»; «Привязка технических углублений»; «Вне рамок»; «Открытые места».
+
+## Read-only research inputs
+
+`.autopilot/truthful-graphify-memory/research/memory-patterns.md`, `research/graphify.md`, brief, manifest and spec are evidence inputs only. Do not edit, copy wholesale or ship them in the Skill. Rationale distills source/version/date/link, tradeoff and local design consequence within copyright/privacy bounds.
+
+## Критерии приёмки
+
+- [ ] `v2-design-rationale.md` contains v1 preserve/change/test matrix, six compared alternatives, required evaluation dimensions, versioned primary-source links, winning rationale/tradeoff and rejected guarantees.
+- [ ] SKILL and `examples/AGENTS.snippet.md` carry normalized-identical startup protocol: coordinator inspect, live revalidation, bounded handoff, subagent report-only, coordinator-only canonical write and no compliance guarantee.
+- [ ] README documents v1 compatibility, explicit v2 init/record/inspect/migrate/Graphify commands, exact exit boundaries, deterministic projection and no-inference migration.
+- [ ] Schema/security workflow documents all enums, payload/projection/inspect contracts, goal/task failures, dissatisfaction lessons/actions, retry linkage, freshness/drift and prepared-marker operator flow.
+- [ ] Examples are synthetic, schema-valid and cover new init, honest failed/blocking/rejected state, bounded handoff and Graphify receipt without secrets/PII/raw logs/absolute paths.
+- [ ] `.graphifyignore` explicitly excludes `.codex/project-memory/`; docs state helper never edits consumer ignore policy and `--no-gitignore` privacy reason.
+- [ ] Graphify section is pinned/version-qualified, names `graphifyy`/`graphify`, Apache-2.0 + retained MIT/NOTICE context, query-stamp disclosure and optional interoperability/non-endorsement.
+- [ ] Package validator checks all mandatory files, closed schema/template validity, event/schema/template/reducer parity metadata, protocol digest, rationale headings and package version consistency.
+- [ ] `package.json` remains private/UNLICENSED, runtime dependency-free and Node `>=22 <25`; package-lock changes only if metadata mechanically requires them, never dependency expansion.
+- [ ] Existing v1 examples and public claims remain accurate; no research/autopilot/runtime-store/private data is packaged.
+- [ ] Final `npm run check` and `npm run audit:dev` pass on the integrated wave; direct targeted suites core/migration/continuity/graphify also pass once.
+- [ ] Exact diff contains only owned docs/package paths and reflects actual T01–T04 behavior; unknown environment-dependent claims remain UNKNOWN/BLOCKED, not PASS.
+
+## Testing rules
+
+Re-read T01–T04 contract returns and actual public CLI before writing docs. Validate every command/example against the integrated implementation. Run targeted suites once if integration changed; then `npm run check` and `npm run audit:dev`. Inspect exact diff and package file list. Do not repair runtime modules/tests/schemas: an inconsistency is `BLOCKED` and returns to the owning ticket.
+
+## Non-goals
+
+- No runtime, schema, migration, continuity or Graphify code/test changes.
+- No new research/web sweep, copied articles, vendored Graphify code or assertion of formal Graphify certification.
+- No license change, npm publish, release/tag, deployment, push, package install or GitHub setting.
+- No edit to Autopilot brief/manifest/spec/state/dashboard/research artifacts.
+
+## Security и WIP boundaries
+
+Only synthetic public package content. Never copy raw research excerpts beyond compliant short attribution, secrets, personal paths/data, logs/diffs or a runtime store. Preserve unrelated WIP. Stage only owned paths; no broad add/reset/amend/rebase/push. Missing/contradictory runtime behavior = `BLOCKED`, not documentation invention.
+
+## Expected commit scope
+
+One atomic commit: `Document and validate Project Memory v2 contract`. Only owned documentation/examples/validator/package metadata/ignore file after exact diff and green full checks; no amend/push.
+
+## Contract return
+
+```text
+STATUS: DONE | BLOCKED
+COMMIT: <sha or none>
+RATIONALE: <comparison/source/version/tradeoff verdict>
+PROTOCOL: <SKILL/AGENTS digest + coordinator/handoff verdict>
+PACKAGE: <docs/examples/schema/validator consistency verdict>
+TESTS: <all targeted, npm check, audit verdicts>
+FILES: <only owned paths>
+PUBLIC CLAIMS/UNKNOWN: <bounded truthful summary>
+BLOCKERS/CONCERNS: <none or owning ticket>
+```

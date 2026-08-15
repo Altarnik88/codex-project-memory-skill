@@ -1,0 +1,69 @@
+# 02 — Explicit v1→v2 migration and prepared-state recovery
+
+**Требования:** R02, R10, R13, R17i, R18i
+**Blocked by:** 01
+**Волна:** 2
+**Status:** ready
+**Зона:** `.codex/skills/project-memory/scripts/lib/migration/` · `.codex/skills/project-memory/scripts/tests/migration/`
+
+## Что должно заработать
+
+Валидный v1 store мигрируется только по явной команде: исходные bytes сохраняются в v1 archives, новый epoch начинается ordered bootstrap, legacy records chunked и остаются `legacy_unverified`. Каждая точка падения имеет закрытый marker phase; `doctor` только диагностирует, explicit resume продолжает consistent layout, ранний explicit rollback восстанавливает v1.
+
+## Из брифа, дословно
+
+> «чтобы агенты в чате в новых чатах помнили что было сделано»
+>
+> «должен решить проблему с долгосрочной памятью»
+>
+> «агенты должны быть честны со мной на счет проделанной работы»
+
+## Разделы спецификации
+
+«Версионированная миграция и запрет inference»; migration payloads/chunks в «Авторитетный schema contract»; bootstrap invariant 1; `LegacyImport` в «Сущности проекции»; CLI exit contract; security/lock/fsync boundaries; acceptance criteria 1–3, 8–9.
+
+## Критерии приёмки
+
+- [ ] `migrate --to 2 --dry-run` validates full v1 journal/projection/path identities/partial-tail absence and writes nothing.
+- [ ] Migration preserves byte-identical `HISTORY.v1.ndjson` and optional `CURRENT.v1.json`; receipt digests, event count and final event hash are exact.
+- [ ] New journal order is sequence 1 `project.initialized(migration)`, sequence 2 `migration.v1_imported`, then contiguous bounded chunks covering the latest v1 snapshot exactly once.
+- [ ] No v1 `stableGoals` chooses final goal; no free status becomes passed/completed/accepted; `checkedAt` imports historical/unknown; source hash proves bytes only.
+- [ ] Marker schema/path/phases match spec and every marker/temp/archive passes containment, regular-file, one-link and reparse checks.
+- [ ] Fault injection at every phase produces a diagnosable consistent/interrupted layout; read-only inspect/validate exit 3 and never mutate it.
+- [ ] `doctor` reports phase/layout/action without repair; `--resume` advances only verified consistent state.
+- [ ] `--rollback` works only before canonical v2 journal installation, restores exact v1 bytes and refuses later/unknown/inconsistent phases.
+- [ ] Repeated migration without marker is rejected; old v1 helper fails closed after v2 install rather than opening a divergent journal.
+- [ ] Full v2 validate rechecks v1 archive digest; tamper/missing archive fails closed.
+- [ ] Migration remains primary-worktree-only and under the existing exclusive writer lock.
+
+## Testing rules
+
+Use T01 synthetic repositories and fault-injection seam. Add fixtures for empty/current-missing/max-size v1, partial tail, stale/invalid projection, hard links, reparse paths and each marker phase. Run `--suite migration`; before commit run `npm run check` and `npm run audit:dev`. Never touch aggregator/core/schema when a contract is missing: return `BLOCKED`.
+
+## Non-goals
+
+- No automatic migration, semantic/LLM inference, downgrade after v2 journal installation or silent repair.
+- No rollover/archive pruning, multi-journal merge, linked-worktree mutation or union merge driver.
+- No inspect/freshness/startup UI (T03), Graphify (T04), docs/package edits (T05).
+- No changes to T01 core, schemas, CLI routing or test aggregator.
+
+## Security и WIP boundaries
+
+Write only migration module/tests. Tests use fake stores under temp dirs; never inspect the repository's real runtime store. Do not expose archive contents/digests in prose beyond synthetic assertions. No dependency install, unrelated staging, history rewrite or push. Missing T01 marker/event seam = `BLOCKED`.
+
+## Expected commit scope
+
+One atomic commit: `Add explicit fail-closed v1 to v2 migration`. Only migration module/tests; exact diff, required checks, no amend/push.
+
+## Contract return
+
+```text
+STATUS: DONE | BLOCKED
+COMMIT: <sha or none>
+MIGRATION CONTRACT: <dry-run/bootstrap/marker/resume/rollback verdict>
+PRESERVATION: <archive byte/hash and non-inference verdict>
+TESTS: <migration, npm check, audit verdicts>
+FILES: <only migration zone>
+SECURITY: <lock/path/crash-state verdict>
+BLOCKERS/CONCERNS: <none or exact missing T01 seam>
+```

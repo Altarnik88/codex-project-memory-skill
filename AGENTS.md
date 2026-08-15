@@ -6,3 +6,26 @@
 - Never commit a runtime `.codex/project-memory/` store, consumer project data, secrets, personal data, raw logs, or other private operational material.
 - Review the exact diff and create a separate atomic commit for each logical change. Do not include unrelated or pre-existing work, and do not rewrite existing history.
 - Do not push commits or change GitHub repository settings unless the user explicitly authorizes it.
+
+<!-- autopilot:start -->
+# Project Memory Skill
+
+Канонический исходный репозиторий Skill для проверяемой и ограниченной долгосрочной памяти проекта между чатами Codex.
+
+## Команды
+
+| Команда | Что делает |
+|---------|------------|
+| `npm ci --ignore-scripts` | Установить закреплённые зависимости без lifecycle-скриптов |
+| `npm run check` | Проверить пакет и запустить тесты Skill |
+| `npm run audit:dev` | Проверить dev-зависимости на уязвимости высокой серьёзности |
+
+## Как здесь работает Autopilot
+
+Сборка ведётся навыком `/autopilot`. Требования, спецификация и таски — в `.autopilot/`.
+Прогресс — `.autopilot/dashboard.html`. Правило: требование из `manifest.md`
+может снять только пользователь.
+
+Если работа продолжается — скажи «продолжи автопилот»: состояние поднимется
+из `.autopilot/state.js`, переспрашивать ничего не нужно.
+<!-- autopilot:end -->
