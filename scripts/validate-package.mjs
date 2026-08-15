@@ -22,6 +22,7 @@ const expectedFiles = new Set([
   '.gitattributes',
   '.github/workflows/ci.yml',
   '.gitignore',
+  'AGENTS.md',
   'README.md',
   'SECURITY.md',
   'examples/AGENTS.snippet.md',
