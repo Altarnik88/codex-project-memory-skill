@@ -140,6 +140,7 @@ assets/init-v2.template.json            валидный project + final-goal in
 - `FeedbackDef = {feedbackId,subjectId,disposition,acceptanceEffect,statement,evidenceRef,baselineApproachId?,baselineHypothesisId?,lessonId?,nextAction?,correctionPlan?,supersedesFeedbackId?}`;
 - `HandoffDef = {handoffId,taskId,assignmentId,parentRunId,owner,scope,pathOwnership[],criterionIds[],deliverables[],prohibitedActions[]}`;
 - `ArtifactRef = {path,contentSha256?}`; `HandoffReport = {handoffId,attemptId,outcome,summary,changedArtifacts:ArtifactRef[],evidenceRefs[],failureIds[],uncertainties[],nextAction?}`;
+- `GraphifyReceiptV1 = {receiptId,adapterVersion:1,state,graphifyVersion,graphPath,repositoryHead,workspaceDirty,observedAt,scope,limitations[],byteSize?,rawSha256?,builtAtCommit?}`;
 - `LessonDef = {lessonId,taskId?,failureId?,summary,nextDifferentAction?,evidenceRefs[]}`;
 - `DecisionDef = {decisionId,subjectId,choice,rationale,evidenceRefs[]}`;
 - `SourceRef = {path,purpose,contentSha256}` и `WorkspaceObservation = {head,branch,dirty,statusFingerprint,fingerprintPartial,capturedAt}` сохраняют v1 semantics/bounds.
@@ -149,6 +150,8 @@ assets/init-v2.template.json            валидный project + final-goal in
 `freshnessPolicy` — discriminated union: `{kind:"immutable_until_superseded"}`, `{kind:"source_digest"}`, `{kind:"max_age",maxAgeSeconds:1..31536000}` или `{kind:"not_applicable"}`. `rootCause={state,summary}`. `terminal=failed|blocked|abandoned|inconclusive`. `authority=user|repository|tool|coordinator|subagent|migration`.
 
 Feedback schema couples fields: `satisfied→accept`, `rejected→reject`, `dissatisfied→keep_pending|reject`; correction выбирает одну из этих же валидных пар и обязана supersede current active feedback того же subject. `dissatisfied` и `rejected` дополнительно требуют `baselineApproachId`, `baselineHypothesisId` и минимум одно из `lessonId | nextAction | correctionPlan`; пустое недовольство без вывода/действия отклоняется.
+
+`GraphifyReceiptV1` определяется ровно один раз в `v2-contract.schema.json`; `inspect-v1.schema.json` и JSON output `graphify observe` ссылаются на этот `$def`, а не дублируют форму. `state` в этом срезе закрыт значениями `not_present | observed_unverified | commit_aligned_only | stale_known`; `current_for_scope` не разрешён до отдельного authorized refresh protocol и новой версии receipt. `graphifyVersion: Text|null`, `repositoryHead: GitSha|"unavailable"` и `workspaceDirty: boolean|null` — независимые live observations. При `not_present` они сохраняют реально наблюдённые значения, но `byteSize`, `rawSha256` и `builtAtCommit` обязаны отсутствовать. Для трёх состояний с найденным graph обязательны `byteSize` и `rawSha256`; `commit_aligned_only` дополнительно требует оба сравнимых commit и их равенство. `limitations` имеет `minItems:1,maxItems:50`; все receipt objects закрыты и bounded.
 
 Failure conditional schema: task subject требует `attemptId`, а owner совпадает с attempt owner; goal subject допускает отсутствие attempt, но требует ровно одно или оба из `owner | responsibleBoundary`. Любой failure независимо от subject требует bounded symptom/impact/unchanged/rootCause/evidence и минимум одно из `lessonId | nextAction`. `rootCause.state` остаётся `confirmed|hypothesis|unknown`: отсутствие task не разрешает выдавать гипотезу за подтверждённую причину.
 
@@ -221,7 +224,7 @@ Failure conditional schema: task subject требует `attemptId`, а owner с
 | handoff state | `assigned | reported | accepted | rejected | cancelled` |
 | feedback disposition | `satisfied | dissatisfied | rejected` |
 | feedback acceptance effect | `accept | reject | keep_pending` |
-| Graphify state | `not_present | observed_unverified | commit_aligned_only | stale_known | current_for_scope` |
+| Graphify receipt state v1 | `not_present | observed_unverified | commit_aligned_only | stale_known` (`current_for_scope` требует будущей версии receipt + authorized refresh и здесь невалиден) |
 
 Freshness никогда не принимается во входном draft и не хранится как авторитетный факт. Она вычисляется на момент чтения:
 
@@ -280,10 +283,12 @@ Freshness никогда не принимается во входном draft �
 |---|---|---|---|
 | absent | `handoff.assigned` | assigned | coordinator actor, task/scope/criteria существуют |
 | assigned | `handoff.reported` | reported | assigned subagent, один canonical report |
-| reported | `handoff.accepted` | accepted | coordinator evidence; report не меняет task сам |
-| reported | `handoff.rejected` | rejected | coordinator reason/evidence |
+| reported | `handoff.accepted` | accepted | coordinator reason/evidence; accepted state сохраняет outcome canonical report |
+| reported | `handoff.rejected` | rejected | coordinator reason/evidence; rejected state сохраняет outcome canonical report |
 | assigned, reported | `handoff.cancelled` | cancelled | coordinator reason/evidence |
 | accepted, rejected, cancelled | — | same | terminal; reassignment = новый handoffId |
+
+В проекции и inspect `assigned` не может содержать report outcome; `reported`, `accepted` и `rejected` обязаны содержать его. `accepted|rejected` дополнительно требуют decision reason и непустые coordinator evidence refs. `cancelled` требует reason/evidence и может содержать report outcome только если cancellation последовал после `reported`. Эти условия не выводятся из timestamp или наличия необязательного поля — schema/reducer проверяют state/event linkage.
 
 Feedback events immutable; текущая disposition вычисляется по explicit supersession chain для одного subject:
 
@@ -313,7 +318,7 @@ Authority и более поздний timestamp сами конфликт не 
 7. После task/goal failure **или** active dissatisfied/rejected feedback любая следующая task attempt для того же task либо descendant task того же goal требует соответствующий `respondsToFailureId|respondsToFeedbackId`. Helper сравнивает её `approachId/hypothesisId` с полями referenced failure или feedback baseline: минимум один ID лексически отличается и `changeSummary` непустой. Если IDs те же из-за изменившейся среды, обязателен `retryJustification` и новое environment evidence. Для terminal task сначала также нужен `task.reopened`, новый attemptId и следующий ordinal. Машина доказывает только различие полей/ссылок, не смысловую новизну подхода; inspect помечает её как coordinator assertion.
 8. `acceptance=accepted|rejected` может возникнуть только из user-authored feedback с `user_message` evidence. `rejected` не меняет execution; оно остаётся, пока более позднее user-authored `satisfied|correction` явно не supersede исходное событие.
 9. Только actor `user` может waive criterion, изменить конечную цель, принять или отвергнуть результат. Actor `coordinator` единственный, кто может принять/отвергнуть handoff и записать каноническое событие от имени результата проверки. Subagent создаёт только report/proposed attestation.
-10. Handoff report не меняет task execution или verification. `handoff.accepted` требует coordinator actor и evidence проверки; rejected report сохраняется.
+10. Handoff report не меняет task execution или verification. `handoff.accepted` требует coordinator actor, canonical report и evidence проверки; rejected report сохраняется. Handoff projection/inspect сохраняет report outcome во всех `reported|accepted|rejected` states и decision reason/evidence в `accepted|rejected`.
 11. `goal.achieved` требует: все обязательные критерии цели passed+fresh, все task этого goal с `requiredForGoal=true` completed, user acceptance accepted. `userFacing` не определяет обязательность и не может исключить инфраструктурный task из достижения цели. Без пользовательского ответа цель остаётся `active`, даже если техническая работа завершена.
 12. Несовместимые active claims образуют contradiction set и оба получают `contested`. «Более позднее» само по себе не разрешает конфликт. Разрешающее событие обязано назвать superseded IDs и evidence.
 13. Ни goal/task failure, blocker, rejected feedback, correction, lesson, handoff rejection или contested claim не удаляется projection fold. Они могут стать superseded/resolved, но остаются в history и доступны через `history --subject`.
@@ -383,6 +388,8 @@ Evidence с `workspaceAtObservation` дополнительно получает
 
 До явной миграции существующий v1 store обслуживается прежними командами и форматом: `init`, `snapshot template`, `source hash`, `lint`, `checkpoint`, `inspect`, `validate`, `history`, `doctor`, `--version`. V2 helper обязан читать и валидировать все корректные v1 fixtures текущего пакета и не ослаблять bounds, path containment, hard-link/reparse checks, primary-worktree mutation rule, lock ownership, newline commit, fsync и atomic projection.
 
+Совместимость имеет два явно разных surface. Существующие v1 вызовы `inspect` без `--json` и все ранее допустимые формы `history` остаются на raw `legacy-v1` dispatch с byte/exit/stderr compatibility. Новый additive вызов `inspect --json` на корректном v1 store делегируется continuity и возвращает закрытый `view:"legacy-v1"`: только validated project identity, bounded legacy records, boundaries, drift и blocking warnings, без выдуманных typed goal/task/criterion/acceptance/freshness axes. `--subject` и `--handoff` на v1 не поддерживаются и завершаются exit 2 без записи. Таким образом новый чат получает честную ограниченную карту v1, но bounded handoff и typed continuity объявляются доступными только после явной миграции и user-backed final goal.
+
 ### Новые команды
 
 ```text
@@ -409,13 +416,13 @@ project-memory graphify query --graph <repo-relative-path> --timeout-ms <1000..3
 Canonical `SKILL.md` и устанавливаемый `examples/AGENTS.snippet.md` обязаны содержать один одинаковый versioned protocol block:
 
 1. В начале любой нетривиальной repository-задачи coordinating/main agent разрешает helper path и вызывает `inspect --json` до планирования/делегирования.
-2. Если exit 0, он читает `finalGoal`, active criteria, attention, boundaries, nextActions и warnings; затем перепроверяет только релевантные drift-prone claims по live sources. Memory остаётся картой.
+2. Если exit 0 и `view=coordinator`, он читает `finalGoal`, active criteria, attention, boundaries, nextActions и warnings; затем перепроверяет только релевантные drift-prone claims по live sources. Если `view=legacy-v1`, он читает только legacy facts/warnings, не выдаёт их за typed/current и не создаёт handoff до explicit migration + user-backed final goal. Memory остаётся картой.
 3. Exit 2/3, missing final goal, contested required claim или `freshness=unknown` не превращаются в remembered fact: агент сообщает exact boundary и либо проверяет source, либо оставляет blocker.
 4. Перед делегированием coordinator записывает `handoff.assigned`, затем генерирует `inspect --json --handoff <handoffId>`. Bounded handoff view содержит project/final-goal summary, ровно один HandoffDef, linked task/criteria, allowed boundaries, explicitly selected evidence locators и warnings; исключает unrelated tasks, feedback, legacy notes и raw history.
 5. Subagent не пишет canonical journal. Он возвращает draft `handoff.reported` и evidence drafts; coordinator проверяет их и отдельно records accepted/rejected handoff.
 6. В конце только coordinator записывает durable material events; read-only/trivial/no-op/inconclusive work без нового durable fact не создаёт event.
 
-`inspect --json --handoff` валидируется тем же `inspect-v1.schema.json` через `view:"handoff"`; обычный startup использует `view:"coordinator"`. Package validator сравнивает protocol block в SKILL/AGENTS по normalized digest, а end-to-end fixtures запускают обе JSON views и доказывают minimum/maximum field sets. Это enforceable mitigation: CLI, schemas, install docs и tests делают правильный путь однозначным и проверяемым. Нельзя гарантировать, что произвольная будущая модель действительно вызовет helper или подчинится инструкции; документация и final claims обязаны говорить «protocol provided/validated», а не «every agent will remember».
+`inspect --json --handoff` валидируется тем же `inspect-v1.schema.json` через `view:"handoff"`; обычный v2 startup использует `view:"coordinator"`, additive v1 startup — `view:"legacy-v1"`. Package validator сравнивает protocol block в SKILL/AGENTS по normalized digest, а end-to-end fixtures запускают все три JSON views и доказывают minimum/maximum field sets. Это enforceable mitigation: CLI, schemas, install docs и tests делают правильный путь однозначным и проверяемым. Нельзя гарантировать, что произвольная будущая модель действительно вызовет helper или подчинится инструкции; документация и final claims обязаны говорить «protocol provided/validated», а не «every agent will remember».
 
 ## Версионированная миграция и запрет inference
 
@@ -444,6 +451,8 @@ v2EpochId
 `phase = prepared | history_archived | current_archived | v2_journal_installed | v2_projection_installed | complete`. Temp names находятся только внутри canonical store и включают migrationId; marker/temp проходят те же regular-file, one-hard-link, reparse и containment checks. Каждый phase write — atomic temp+rename+fsync; продвижение разрешено только после проверки digests ожидаемого layout.
 
 При marker present `validate` и `inspect` fail-closed с exit 3 и ничего не исправляют. `doctor` читает только marker metadata, проверяет ожидаемые файлы/digests и печатает `migration=interrupted phase=<phase> layout=<consistent|inconsistent> action=<resume|rollback-eligible|manual-review>`; `rollback-eligible` показывается только для трёх разрешённых ранних phases. Doctor никогда не rename/delete. `migrate --to 2 --resume` продолжает только consistent phase после повторной полной проверки. `--rollback` разрешён только в `prepared|history_archived|current_archived`, пока canonical v2 journal не установлен; он явно восстанавливает проверенные v1 bytes и удаляет owned temp/marker. После `v2_journal_installed` rollback запрещён: только resume или manual recovery. Неизвестный/inconsistent layout требует operator review по security workflow.
+
+Exact safe marker является глобальным write barrier, а не только подсказкой version dispatch. При его наличии запрещены до первого write: v1 `init/checkpoint`, v2 `init/record/rebuild`, публичный и прямой `appendV2`, а также любой иной helper mutation. Единственные исключения — explicit `migrate --to 2 --resume|--rollback`, выполняемые migration owner под lock после проверки marker/layout; общего `force`/bypass option нет. `core/journal-v2.mjs` обязан сам вызвать store-level guard после получения lock и до temp/create/repair/projection write, поэтому прямой импорт `appendV2(root,draft)` не обходит CLI. Отрицательный тест сравнивает полный synthetic store tree до/после отказа.
 
 После миграции старый v1 helper fail-closed на v2 `HISTORY.ndjson`; он не может молча открыть второй journal. Общий downgrade не входит в срез. Повторная migration без marker отклоняется без записи; resume/rollback требуют explicit flag.
 
@@ -476,15 +485,25 @@ v2EpochId
 
 ### JSON inspect seam
 
-`inspect --json` имеет отдельный `inspectVersion: 1` и стабильную `inspect-v1.schema.json`:
+`inspect --json` имеет `inspectVersion: 1` и закрытую `inspect-v1.schema.json` с тремя discriminated branches. Это один schema-файл, но не одна притворно универсальная payload shape:
 
 ```text
-inspectVersion, view, generatedAt,
+inspectVersion, view="coordinator", generatedAt,
 store {schemaVersion, epochId?, sequence, eventHash, journalState,
        projectionState, legacyArchiveState?, partialTail},
 project {projectId,name,identity,finalGoal?},
 criteria[], boundaries[], attention, tasks[], nextActions[], handoffs[], feedback[],
 evidenceSummary[], workspaceDrift, sourceDrift[], graphifyReceipts[], legacy[], warnings[]
+
+inspectVersion, view="handoff", generatedAt,
+store, project{...finalGoal required}, criteria[], boundaries[], attention(empty),
+tasks[exactly one], nextActions[], handoffs[exactly one HandoffDetail],
+selectedEvidence[one or more EvidenceLocator], feedback(empty),
+evidenceSummary[], workspaceDrift, sourceDrift[], graphifyReceipts(empty), legacy(empty), warnings[]
+
+inspectVersion, view="legacy-v1", generatedAt,
+store{schemaVersion=1,...}, project{name,identity}, boundaries[], legacy[],
+workspaceDrift, sourceDrift[], warnings[]
 ```
 
 Полные element branches:
@@ -492,21 +511,23 @@ evidenceSummary[], workspaceDrift, sourceDrift[], graphifyReceipts[], legacy[], 
 - `finalGoal = {goalId,title,outcome,lifecycle,acceptance,verification,freshness,criterionIds[],failureIds[],nextAction?,warningIds[]}`;
 - `criterion = {criterionId,condition,scope,lifecycle,verification,freshness,evidenceRefs[]}`;
 - `task = {taskId,title,scope,owner,requiredForGoal,execution,verification,acceptance,freshness,currentAttemptId?,dependencyIds[],criterionIds[],nextAction?,warningIds[]}`;
-- `attention = {goalFailures:FailureSummary[],blocked:TaskSummary[],failed:TaskSummary[],rejected:TaskSummary[],contested:ContradictionSummary[],stale:EvidenceSummary[]}`;
+- `attention = {goalFailures:FailureSummary<subject.type=goal>[],blocked:TaskSummary<execution=blocked>[],failed:TaskSummary<execution=failed>[],verificationFailed:TaskSummary<verification=failed>[],rejected:TaskSummary<acceptance=rejected>[],contested:ContradictionSummary<state=contested>[],stale:EvidenceSummary<freshness=stale>[]}`;
 - `TaskSummary = {taskId,title,owner,execution,verification,acceptance,freshness,failureIds[],nextAction?}`;
 - `FailureSummary = {failureId,subject,terminal,owner?,responsibleBoundary?,observedSymptom,impact,unchanged[],rootCause,lessonId?,nextAction?,evidenceRefs[]}`;
 - `ContradictionSummary = {contradictionId,claimKey,claimIds[],state,reason?}`;
 - `nextAction = {subjectId,action,owner,blockedByIds[]}`;
-- `handoff = {handoffId,taskId,owner,state,criterionIds[],reportOutcome?,warningIds[]}`;
-- `feedback = {feedbackId,subjectId,disposition,acceptanceEffect,lifecycle,evidenceRef,lessonId?,nextAction?,correctionPlan?}`;
+- `HandoffSummary = {handoffId,taskId,owner,state,criterionIds[],reportOutcome?,decisionReason?,decisionEvidenceRefs[],warningIds[]}` с coupling state выше;
+- `HandoffDetail` содержит **все** поля `HandoffDef` без сокращения плюс `state,reportOutcome?,decisionReason?,decisionEvidenceRefs[],warningIds[]`; reduced summary не валиден в handoff branch;
+- `feedback = {feedbackId,subjectId,disposition,acceptanceEffect,lifecycle,evidenceRef,lessonId?,nextAction?,correctionPlan?}`; `satisfied→accept`, `rejected→reject + lessonId|nextAction|correctionPlan`, `dissatisfied→keep_pending|reject + lessonId|nextAction|correctionPlan`;
 - `EvidenceSummary = {evidenceId,kind,subjectId,outcome,observedAt,freshness,scope,limitation?}`;
+- `EvidenceLocator = EvidenceSummary + {locator}`; handoff branch требует `selectedEvidence` с явными locators, выбранными только из evidence linked к assignment task/criteria;
 - `workspaceDrift = {recorded,current,headDrift,statusDrift,fingerprintState:"full"|"partial"|"unavailable"}`;
 - `sourceDrift = {path,purpose,state:"current"|"stale"|"unknown"}`;
-- `graphifyReceipt` использует exact receipt contract ниже;
+- `graphifyReceipt` — `$ref` на единственный `v2-contract.schema.json#/$defs/GraphifyReceiptV1`;
 - `legacy = {legacyId,kind,summary,legacyStatus?,checkedAt?,freshness:"unknown"}`;
 - `warning = {warningId,severity:"info"|"attention"|"blocking",code,subjectId?,message}`.
 
-Каждая запись и nested object запрещает дополнительные поля. `generatedAt` — live `now`, поэтому inspect не обязан быть побайтно одинаков между запусками; все state/freshness results при одинаковом `LiveContext` одинаковы. Массивы сортируются по severity, затем stable ID; timestamps — strict UTC. `--subject` сужает records, но сохраняет store/project/warnings. `--handoff` выбирает bounded branch `view=handoff` и разрешает только linked task/criteria/evidence; schema запрещает остальные project records. На v1 store тот же inspect envelope использует `store.schemaVersion=1`, отображает поля как `legacy` и выставляет warnings; он не притворяется typed v2 state.
+Каждая запись и nested object запрещает дополнительные поля; каждый массив имеет явный `maxItems<=50`, stable-ID uniqueness и deterministic sorting. `generatedAt` — live `now`, поэтому inspect не обязан быть побайтно одинаков между запусками; все state/freshness results при одинаковом `LiveContext` одинаковы. `--subject` сужает records, но сохраняет store/project/warnings. `--handoff` выбирает bounded branch `view=handoff`, сохраняет full assignment и разрешает только linked task/criteria/selected evidence locators; schema запрещает reduced assignment и unrelated project records. На v1 только additive `inspect --json` использует `view=legacy-v1`; прежний raw output остаётся вне этой schema и byte-compatible.
 
 `history --subject <goalId|taskId> [--json]` включает все связанные `failure.recorded`, lesson, feedback и retry events в sequence order. Goal-level failure не прячется в goal status: text history печатает subject, terminal, owner/responsible boundary, root-cause state, lesson/next action и evidence IDs; JSON использует те же `FailureSummary` поля.
 
@@ -518,7 +539,7 @@ evidenceSummary[], workspaceDrift, sourceDrift[], graphifyReceipts[], legacy[], 
 - Документация требует добавить `.codex/project-memory/` в `.graphifyignore`; helper не меняет `.graphifyignore`, `.gitignore`, `AGENTS.md`, hooks, skills или Graphify artifacts автоматически.
 - Версия определяется только `graphify --version`, subprocess без shell. `.graphify_python`, `.graphify_root`, `.graphify_version` и прочие sidecars не являются authority и не читаются.
 - Observation ограничен 64 MiB, hash считается streaming raw-byte SHA-256. JSON probe читает только bounded top-level `built_at_commit`, `nodes` и `links|edges`; payload не попадает в snapshot/receipt. Malformed/oversized/legacy/unknown format деградирует явно и не ломает основной inspect.
-- Receipt: `adapterVersion`, `graphifyVersion|null`, `graphPath`, `byteSize`, `rawSha256|null`, `builtAtCommit|null`, `head`, `workspaceDirty`, `observedAt`, `state`, `limitations[]`. Он не содержит nodes, edges, labels, query output, absolute paths или provider config.
+- Receipt использует только канонический `GraphifyReceiptV1` из schema contract выше. Он не содержит nodes, edges, labels, query output, absolute paths или provider config. При `not_present` найденная installed version, repository HEAD и dirty state не обнуляются; отсутствуют только graph-derived `byteSize/rawSha256/builtAtCommit`.
 - `built_at_commit == HEAD` даёт максимум `commit_aligned_only`; dirty worktree, неизвестный corpus и semantic freshness остаются limitations. `current_for_scope` зарезервирован для будущего отдельного authorized refresh workflow и в этом срезе не эмитится.
 
 ### Query
@@ -543,17 +564,20 @@ V2 сохраняет v1 boundary и расширяет её:
 - authority predicate-specific: user — goal/acceptance/feedback/permission; current repo/tool evidence — implementation; current primary source — external fact; agent inference не перекрывает observation;
 - persistence policy в этом срезе append-only до 8 MiB: adverse outcomes не удаляются и не «улучшаются» summary. Privacy incident — отдельный explicit operator migration/new epoch; hashing secret не считается sanitization;
 - никакая read-only команда не чинит projection, не truncates tail, не запускает Graphify и не повышает freshness.
+- существующий `.codex` и каждый component canonical store path обязаны быть настоящими contained directories/files ожидаемого типа без symlink/reparse substitution. Если `.codex` либо store directory является file, unsafe link/reparse или другим malformed component, любая store command даёт generic integrity exit 3 до mutation; missing safe directories создаёт только явно разрешённый init/migration workflow.
 
 ## Границы модулей и швы
 
 | Модуль | Владеет | Выставляет | Прячет |
 |---|---|---|---|
 | `cli` | parsing, exit codes, stdout/stderr contract | `main(argv, io) -> exitCode`; `io.clock` допустим только для deterministic init/non-authorizing output и никогда не участвует в record freshness | command routing и user-facing errors |
-| `journal` | version detection, v1/v2 read, lock, append, atomic projection, migration | `openStore(root)`, `appendV2(root,draft)`, `migrateV1DryRun()`, `migrateV1()`; append отклоняет extra options вместо молчаливого игнорирования | fsync order, file identities, hash chain, crash states |
+| `journal` | version detection, v1/v2 read, lock, append, atomic projection, migration barrier | `openStore(root)`, `assertMutationAllowed(root)`, `appendV2(root,draft)`, `migrateV1DryRun()`, `migrateV1()`; append отклоняет extra options вместо молчаливого игнорирования | fsync order, file identities, hash chain, crash states |
 | `domain-v2` | schemas, IDs, enums, transition invariants, deterministic fold | `validateDraft(draft,state)`, `fold(events) -> ProjectState` | event-specific payload rules и aggregate axes |
 | `freshness` | live source/time/Git comparison | `evaluate(evidence, live, now) -> fresh|stale|unknown|not_applicable` | predicate-specific drift rules |
 | `render` | text and inspect JSON projections | `renderText(state,live)`, `renderInspectV1(state,live)` | stable ordering, warnings, truthfulness language |
 | `graphify-adapter` | bounded observation and allowlisted subprocess query | `observe(options) -> Receipt`, `query(options) -> OrientationResult` | env filtering, timeout/caps, tolerant top-level probe |
+
+Дополнительный read-only compatibility seam `legacy-v1.readLegacyInspectInput(root)` возвращает validated bounded v1 fields для additive `view=legacy-v1`; он не меняет raw legacy renderer. CLI options that require a value consume the next argv token as opaque data even when it begins with `-`; empty subject/value/positional tokens fail exit 2 without echo. Поэтому `--graph -graph.json` достигает adapter как один repo-relative path token, тогда как самостоятельный неизвестный pre-delimiter flag остаётся ошибкой. Ни core, ни adapter не собирают shell string.
 
 Основной end-to-end test seam — публичный CLI в synthetic Git repositories. Единственный дополнительный seam — injectable `GraphifyRunner`, чтобы tests доказали exact argv/env/timeout без установки Graphify и сети. Domain/fold получает table-driven unit tests для каждого enum transition и canonical hash vectors; остальные модули проверяются через CLI, чтобы не закреплять внутреннюю структуру.
 
@@ -571,6 +595,7 @@ V2 сохраняет v1 boundary и расширяет её:
 10. Graphify fake-runner fixtures покрывают absent CLI, absent/custom graph, `built_at_commit` match/mismatch, dirty worktree, missing fields, `links`/legacy `edges`, malformed/oversized JSON, timeout/nonzero/truncation, exact env и отсутствие writes Project Memory/Graphify кроме раскрытого query stamp со стороны fake.
 11. Rationale audit проверяет mandatory comparison rows, primary-source version/date/link, explicit tradeoff и привязку каждого architecture item к requirement.
 12. Package contract обновляется согласованно: helper version 2.x, v2 schemas/templates, rationale, SKILL, README, security workflow, AGENTS example, examples, validator и tests. Обязательные финальные команды: `npm run check`, `npm run audit:dev`, затем точный diff review.
+13. Core truth-closure suite проверяет public CLI и direct `appendV2`: marker write barrier, v1 dual surface, semantic inspect branches, canonical Graphify receipt, empty argv tokens, malformed store components и leading-dash graph path. Каждый критерий имеет принимающий и отклоняющий fixture; отказ сверяет exit boundary, generic non-echo и zero mutation.
 
 ### Привязка технических углублений
 
@@ -598,6 +623,17 @@ Placeholder пользовательских фактов нет: final goal к�
 1. У Graphify v0.9.43 нет versioned `graph.json` schema и стабильного machine-readable query-output contract. Поэтому v2 не парсит query answer, а tolerant probe и wrapper должны быть version-qualified; неизвестная будущая версия деградирует до `observed_unverified`.
 2. Cross-platform последовательность нескольких rename не становится одной транзакцией; marker/resume делает промежуточное состояние однозначно диагностируемым, но не обещает all-or-nothing filesystem primitive.
 3. Schema может потребовать `actor.kind=user` и user-message evidence, но не аутентифицирует человека и не доказывает, что coordinator faithfully summarized сообщение. Так же startup protocol нельзя принудительно исполнить произвольной моделью. Это structural/audit mitigation, не identity/compliance guarantee.
+
+## Решения восстановления D07–D12
+
+| ID | Авторитетное решение | Служит |
+|---|---|---|
+| D07 | Exact prepared marker — глобальный write barrier в CLI, store и direct `journal-v2`; mutation разрешена только explicit resume/rollback без общего bypass | R10, R13, R17i, R18i |
+| D08 | Inspect закрывается семантически: goalFailures только goal, feedback pair/lesson coupling, stateful handoff outcome; coordinator summary отделён от full handoff assignment + selected evidence locators | R03–R05, R07–R08, R11–R16, R17i, R18i |
+| D09 | v1 получает dual surface: старый raw inspect/history не меняется, новый `inspect --json` возвращает честный `legacy-v1`; typed handoff требует explicit migration | R03, R10, R11, R13, R17i, R18i |
+| D10 | Единственный `GraphifyReceiptV1` живёт в `v2-contract` и переиспользуется inspect/adapter; `not_present` сохраняет независимые live facts и запрещает graph-derived fields | R09, R13, R17i, R18i |
+| D11 | Empty CLI values — usage exit 2; malformed store components — integrity exit 3/no mutation; leading-dash Graphify path остаётся opaque argv data; все branches/categories/bounds закрыты | R09, R10, R13, R17i, R18i |
+| D12 | После трёх repair cycles T01R и final blind review его результат не принят; новый T01S выполняется в fresh context. Reviewer scope incident доказал только два read-only exit-3 generic failures, no returned data, no writes и no further store access | R13, R14, R18i |
 
 ## Покрытие манифеста
 
@@ -632,5 +668,6 @@ ADVERSE: goal/task failures are first-class; dislike requires lesson/action and 
 GRAPHIFY: optional bounded observe/query only; no install, refresh, graph writes or authority promotion
 SAFETY: preserve every v1 bound/file/lock/worktree guard; reject unknowns and prohibited data without echo
 MIGRATION: ordered bootstrap + bounded legacy chunks + phase marker/resume; preserve v1 bytes, infer nothing
+RECOVERY: T01R is failed evidence; T01S owns exact core/schema truth closure before fresh T02/T03/T04
 VERIFY: rationale + v1 regression + schemas/transitions/fold/migration/startup/freshness/security/Graphify tests
 ```

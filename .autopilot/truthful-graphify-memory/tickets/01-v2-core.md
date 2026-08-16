@@ -3,7 +3,7 @@
 **Требования:** R01, R02, R04, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D01, D02, D03
 **Blocked by:** none
 **Волна:** 1
-**Status:** ready
+**Status:** done (`36ad329`)
 **Зона:** `.codex/skills/project-memory/scripts/project-memory.mjs` · `.codex/skills/project-memory/scripts/lib/core/` · `.codex/skills/project-memory/scripts/test-project-memory.mjs` · `.codex/skills/project-memory/scripts/tests/core/` · `.codex/skills/project-memory/scripts/tests/helpers/` · `.codex/skills/project-memory/references/v2-contract.schema.json` · `.codex/skills/project-memory/references/projection-v2.schema.json` · `.codex/skills/project-memory/references/inspect-v1.schema.json` · `.codex/skills/project-memory/assets/init-v2.template.json` · seed-only `.codex/skills/project-memory/scripts/lib/{migration,continuity,graphify}/index.mjs`
 
 ## Что должно заработать

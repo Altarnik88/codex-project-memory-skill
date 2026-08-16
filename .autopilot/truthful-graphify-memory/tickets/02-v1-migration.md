@@ -1,14 +1,14 @@
 # 02 — Explicit v1→v2 migration and prepared-state recovery
 
-**Требования:** R02, R10, R13, R17i, R18i
-**Blocked by:** 01R (и тем самым 01)
-**Волна:** 3
+**Требования:** R02, R10, R13, R17i, R18i, D04, D07, D09
+**Blocked by:** 01S (и тем самым accepted 01; failed 01R не является dependency)
+**Волна:** 4
 **Status:** ready
 **Зона:** `.codex/skills/project-memory/scripts/lib/migration/` · `.codex/skills/project-memory/scripts/tests/migration/`
 
 ## Retry contract и точные seams
 
-Это новый запуск с нуля после reviewed T01R, а не продолжение заблокированной wave-2 попытки. Исполнитель сначала проверяет current T01+T01R baseline и использует только D04: `options.migrationAction=start|resume|rollback`; `context.operation=migrate|validate-marker|validate-v1-archive|doctor-marker`; `storePaths(root).migrationMarker/historyV1/currentV1`; exact `MIGRATION.v1-to-v2.json`; `detectStoreVersion(...)=interrupted-migration`; `readV2Journal(...,{validateLegacyArchive})`. Запрещены local argv parser, fallback `MIGRATION.json`, archive-as-marker heuristic, own doctor/validate dispatch или core/schema workaround. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+Это новый запуск с нуля после reviewed T01S, а не продолжение заблокированной wave-2 попытки или failed T01R. Исполнитель сначала проверяет current T01+T01S baseline и использует D04/D07/D09: `options.migrationAction=start|resume|rollback`; `context.operation=migrate|validate-marker|validate-v1-archive|doctor-marker`; `storePaths(root).migrationMarker/historyV1/currentV1`; exact `MIGRATION.v1-to-v2.json`; `detectStoreVersion(...)=interrupted-migration`; `readV2Journal(...,{validateLegacyArchive})`; общий mutation barrier без bypass. Запрещены local argv parser, fallback `MIGRATION.json`, archive-as-marker heuristic, own doctor/validate dispatch или core/schema workaround. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
 
 ## Что должно заработать
 
@@ -34,6 +34,7 @@
 - [ ] No v1 `stableGoals` chooses final goal; no free status becomes passed/completed/accepted; `checkedAt` imports historical/unknown; source hash proves bytes only.
 - [ ] Marker schema/path/phases match spec and every marker/temp/archive passes containment, regular-file, one-link and reparse checks.
 - [ ] Fault injection at every phase produces a diagnosable consistent/interrupted layout; read-only inspect/validate exit 3 and never mutate it.
+- [ ] Marker-present public/direct non-recovery mutations остаются blocked by T01S guard; only explicit valid resume/rollback enters migration-owned write path and no generic bypass exists.
 - [ ] `doctor` reports phase/layout/action without repair; `--resume` advances only verified consistent state.
 - [ ] `--rollback` works only before canonical v2 journal installation, restores exact v1 bytes and refuses later/unknown/inconsistent phases.
 - [ ] Repeated migration without marker is rejected; old v1 helper fails closed after v2 install rather than opening a divergent journal.
@@ -42,18 +43,18 @@
 
 ## Testing rules
 
-Use T01 synthetic repositories and T01R D04 routing/callback seams plus migration-owned fault injection. Add fixtures for empty/current-missing/max-size v1, partial tail, stale/invalid projection, hard links, reparse paths and each marker phase. Run `--suite migration`; before commit run `npm run check` and `npm run audit:dev`. Never touch aggregator/core/schema when a contract is missing: return `BLOCKED`.
+Use T01 synthetic repositories and reviewed T01S D04/D07/D09 routing/callback/barrier seams plus migration-owned fault injection. Add fixtures for empty/current-missing/max-size v1, partial tail, stale/invalid projection, hard links, reparse paths and each marker phase. Run `--suite migration`; before commit run `npm run check` and `npm run audit:dev`. Never touch aggregator/core/schema when a contract is missing: return `BLOCKED`.
 
 ## Non-goals
 
 - No automatic migration, semantic/LLM inference, downgrade after v2 journal installation or silent repair.
 - No rollover/archive pruning, multi-journal merge, linked-worktree mutation or union merge driver.
 - No inspect/freshness/startup UI (T03), Graphify (T04), docs/package edits (T05).
-- No changes to T01/T01R core, schemas, CLI routing or test aggregator; no duplicate parser/marker routing fallback.
+- No changes to T01/T01S core, schemas, CLI routing or test aggregator; no duplicate parser/marker routing fallback.
 
 ## Security и WIP boundaries
 
-Write only migration module/tests. Tests use fake stores under temp dirs; never inspect the repository's real runtime store. Do not expose archive contents/digests in prose beyond synthetic assertions. No dependency install, unrelated staging, history rewrite or push. Missing/mismatched T01R D04 seam = `BLOCKED`; no workaround.
+Write only migration module/tests. Tests use fake stores under temp dirs; never inspect the repository's real runtime store. Do not expose archive contents/digests in prose beyond synthetic assertions. No dependency install, unrelated staging, history rewrite or push. Missing/mismatched T01S D04/D07/D09 seam = `BLOCKED`; no workaround.
 
 ## Expected commit scope
 
@@ -69,5 +70,5 @@ PRESERVATION: <archive byte/hash and non-inference verdict>
 TESTS: <migration, npm check, audit verdicts>
 FILES: <only migration zone>
 SECURITY: <lock/path/crash-state verdict>
-BLOCKERS/CONCERNS: <none or exact missing T01R D04 seam/dirty-zone overlap>
+BLOCKERS/CONCERNS: <none or exact missing T01S D04/D07/D09 seam/dirty-zone overlap>
 ```

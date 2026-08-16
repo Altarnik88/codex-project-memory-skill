@@ -1,0 +1,127 @@
+# 01S — Core truth closure after failed 01R
+
+**Требования:** R02, R03, R04, R05, R07, R08, R09, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D04, D05, D06, D07, D08, D09, D10, D11
+**Blocked by:** 01
+**Supersedes:** 01R (terminal failed evidence; not a success dependency)
+**Волна:** 3
+**Status:** ready
+**Зона:** `.codex/skills/project-memory/scripts/lib/core/cli.mjs` · `.codex/skills/project-memory/scripts/lib/core/store.mjs` · `.codex/skills/project-memory/scripts/lib/core/journal-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/domain-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/legacy-v1.mjs` · `.codex/skills/project-memory/references/v2-contract.schema.json` · `.codex/skills/project-memory/references/projection-v2.schema.json` · `.codex/skills/project-memory/references/inspect-v1.schema.json` · `.codex/skills/project-memory/scripts/tests/core/integration-seams.test.mjs` · `.codex/skills/project-memory/scripts/tests/core/truth-closure.test.mjs`
+
+## Почему это новый таск
+
+T01R прошёл три repair cycles и final blind review без accepted commit. Последний review обнаружил связанные противоречия, которые невозможно честно закрыть в прежней четырёхфайловой зоне: direct `appendV2` требует `journal-v2.mjs`; feedback/handoff semantics требуют `domain-v2.mjs` и projection schema; v1 additive JSON требует `legacy-v1.mjs`; Graphify receipt требует единственного `$def` в v2 contract. Продолжать четвёртый repair тем же контрактом запрещено. T01S стартует в fresh context, сохраняет текущий dirty T01R work как вход и не reset/delete/overwrite его вслепую.
+
+## Что должно заработать
+
+Core имеет один непротиворечивый truth boundary до повторного запуска migration/continuity/Graphify: prepared marker блокирует любой общий mutation seam; inspect branches семантически закрыты; v1 legacy compatibility и fresh-chat JSON разделены; Graphify использует один receipt type; malformed paths и empty argv дают точные безопасные exit boundaries; leading-dash repo paths остаются opaque data.
+
+## Из брифа, дословно
+
+> «чтобы агенты в чате в новых чатах помнили что было сделано»
+>
+> «что сделано плохо»
+>
+> «главный агенты, суб-агенты, агенты в новых чаты точно понимали, что нужно делать и критерии качества работы»
+>
+> «агенты должны точно и правдиво говорить если у них не получилась та или иная задача или цель»
+>
+> «агенты должны быть честны со мной на счет проделанной работы»
+
+## Авторитетные решения
+
+### D07 — prepared marker как write barrier
+
+- Exact safe marker — только `.codex/project-memory/MIGRATION.v1-to-v2.json`.
+- `assertMutationAllowed(root)` выдаёт generic integrity exit 3 при marker и не имеет `force`, callback или caller-controlled bypass.
+- CLI блокирует v1/v2 `init`, `checkpoint`, `record`, rebuild/repair и `migrate start`; `journal-v2` независимо блокирует direct/public `initializeV2`, `appendV2` и `rebuildProjection` после lock и до первого write.
+- Только migration-owned explicit `--resume|--rollback` может mutate marker layout после его полной проверки. T01S не реализует сам recovery.
+
+### D08 — semantic inspect closure
+
+- `attention.goalFailures` принимает только `FailureSummary.subject.type=goal`.
+- Attention имеет ровно семь required arrays: `goalFailures`, `blocked`, `failed`, `verificationFailed`, `rejected`, `contested`, `stale`; каждый item имеет свой const discriminator, `maxItems:50`, stable-ID uniqueness и closed nested shape.
+- Feedback couples `satisfied→accept`; `rejected→reject`; `dissatisfied→keep_pending|reject`. Rejected/dissatisfied требуют минимум одно из `lessonId|nextAction|correctionPlan`; никакой renderer path не ослабляет event contract.
+- Coordinator branch использует bounded `HandoffSummary`. Handoff branch использует `HandoffDetail` со всеми полями `HandoffDef` плюс state/report/decision fields и отдельный non-empty `selectedEvidence[]` из closed `EvidenceLocator`, где `locator` обязателен.
+- `reported|accepted|rejected` требуют `reportOutcome`; `accepted|rejected` требуют decision reason и non-empty coordinator evidence. `assigned` запрещает report/decision fields; `cancelled` требует reason/evidence и допускает report outcome только после reported state.
+
+### D09 — buildable v1 continuity
+
+- Bare v1 `inspect` и все прежде допустимые v1 `history` сохраняют byte/exit/stderr behavior через legacy dispatch.
+- Только additive v1 `inspect --json` идёт в continuity с `operation="legacy-inspect"` и получает validated data через `readLegacyInspectInput(root)`.
+- Его closed branch `view="legacy-v1"` содержит project identity, boundaries, legacy records, drift и blocking warnings; typed final goal/tasks/criteria/acceptance/freshness не синтезируются.
+- V1 `--subject|--handoff` отклоняются exit 2/no mutation. Typed handoff требует explicit migration и user-backed final goal.
+
+### D10 — canonical Graphify receipt
+
+- `v2-contract.schema.json#/$defs/GraphifyReceiptV1` — единственная форма; inspect schema `$ref`-ит её, T04 adapter output валидируется ею.
+- Required common fields: `receiptId`, `adapterVersion=1`, `state`, `graphifyVersion`, `graphPath`, `repositoryHead`, `workspaceDirty`, `observedAt`, `scope`, `limitations`.
+- `state` закрыт четырьмя значениями: `not_present|observed_unverified|commit_aligned_only|stale_known`. `current_for_scope` не эмитится в этом срезе.
+- При `not_present` installed Graphify version, current repository HEAD и dirty observation сохраняются независимо; graph-derived `byteSize/rawSha256/builtAtCommit` отсутствуют. Найденный graph требует byteSize/raw hash; commit-aligned дополнительно требует equal comparable commits.
+- Старый `$defs/GraphifyReceipt` не был связан ни с одним event/projection payload, поэтому это schema-definition migration + inspect projection rebuild, не journal rewrite.
+
+### D11 — errors, paths and opaque argv
+
+- Empty `--subject`, required option value или positional token — usage/schema exit 2 without echo; whitespace/control-only values также invalid.
+- Existing `.codex` и store directory components должны быть contained real directories ожидаемого типа, без file/symlink/reparse substitution. Malformed component — integrity exit 3 before mutation; init может создать только missing safe directories.
+- Значение известного option поглощается как opaque следующий argv token даже при leading `-`: `--graph -graph.json` доходит до adapter одним path value. Самостоятельный неизвестный pre-delimiter flag остаётся exit 2. Shell string не строится.
+
+## Критерии приёмки — positive и negative в каждой строке
+
+- [ ] Clean synthetic store принимает public `record` и direct `appendV2`; тот же store с exact prepared marker отклоняет оба exit 3 и остаётся byte/tree-identical.
+- [ ] Explicit valid `migrate --to 2 --resume|--rollback` достигает migration handler; `init`, `checkpoint`, `record`, rebuild и `migrate start` при marker не достигают write handler и ничего не создают/чинят.
+- [ ] Safe missing `.codex/project-memory` может быть создан только init; `.codex`-as-file, store-as-file, symlink/reparse/outside component отклоняются exit 3/no mutation для read и write paths.
+- [ ] Goal-subject failure проходит `attention.goalFailures`; task-subject failure там отклоняется и остаётся доступен только в соответствующем task/failure view.
+- [ ] `satisfied+accept`, `rejected+reject+lesson/action/plan` и допустимый dissatisfied pair проходят; `satisfied+reject`, `rejected+accept` и rejected/dissatisfied без response field отклоняются schema и reducer.
+- [ ] Coordinator `HandoffSummary` minimum/maximum fixtures проходят; подмена его full-only assignment fields или unknown fields отклоняется.
+- [ ] Handoff view с exact full `HandoffDef`, одной linked task, linked criteria и non-empty selected evidence locators проходит; reduced summary, unrelated evidence или evidence без locator отклоняется.
+- [ ] Reported/accepted/rejected handoffs с required outcome проходят, accepted/rejected с decision reason/evidence проходят; assigned с outcome, reported без outcome и accepted/rejected без decision data отклоняются.
+- [ ] Existing valid v1 bare inspect/history golden bytes/exits не меняются; additive `inspect --json` выдаёт schema-valid `legacy-v1`, а v1 subject/handoff flags дают exit 2/no mutation без invented final goal.
+- [ ] `not_present` receipt с detected version, real HEAD и truthful dirty flag проходит без graph-derived keys; receipt с `not_present` плюс byte/hash/built commit отклоняется.
+- [ ] Present graph receipt с bounded byte size/raw hash проходит; missing required graph facts, `current_for_scope`, unknown state/field или more than 50 limitations отклоняются. Inspect and adapter validate against the same `$id/$ref`.
+- [ ] Non-empty valid subject/positionals проходят; empty or whitespace/control-only subject/required positional token дают exit 2, generic non-echo и zero writes.
+- [ ] `--graph -graph.json` и post-delimiter leading-dash data достигают fake GraphifyRunner in exact order; standalone unknown pre-delimiter flag и missing value отклоняются before runner, with no shell invocation.
+- [ ] Все семь attention arrays принимают только свой discriminator и ≤50 unique stable IDs; wrong discriminator, duplicate ID, item 51 и unknown category/field отклоняются.
+- [ ] Existing semantically valid T01 v2 journal validates and rebuilds projection under tightened contracts; schema migration не меняет journal bytes, а intentionally invalid semantic fixture fails closed instead of being normalized.
+
+## Backward compatibility и migration boundary
+
+- V1 persisted bytes и legacy raw surface не мигрируют и не переписываются. Additive JSON is read-only and explicitly legacy.
+- Exact v2 event envelope/hash/JCS version remains 2. Feedback/handoff changes close validation/projection semantics without rewriting valid journal events.
+- The old Graphify receipt `$def` was unreferenced persisted schema surface. T01S replaces it in place and rebuilds only disposable inspect/projection outputs; no automatic data inference or v2 journal migration is authorized.
+- Prepared migration layouts are never repaired by T01S. T02 alone implements resume/rollback after T01S freezes the barrier and routing.
+
+## Testing rules
+
+Reconcile the current four T01R dirty paths; do not reset them. Update only existing `integration-seams.test.mjs` and add only `truth-closure.test.mjs`. Use public CLI subprocesses plus direct exported `appendV2`, synthetic temp Git repositories, fake GraphifyRunner and snapshot-before/after tree digests. No real runtime store, Graphify binary, network or secrets. Run `node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite core`; after the last change run `npm run check` and `npm run audit:dev`. Exact diff must contain only the ten owned paths.
+
+## Non-goals
+
+- No migration bytes/phases/resume/rollback implementation (T02).
+- No continuity renderer/freshness/history traversal beyond frozen routing and schemas (T03).
+- No Graphify file observation or subprocess behavior (T04).
+- No Skill/README/security/examples/package/state/manifest/research edits in the implementation commit (T05/coordinator).
+- No new event family, v2 epoch rewrite, Graphify refresh/install/update/extract/watch/hooks, automatic repair or model-compliance guarantee.
+
+## Security и WIP boundaries
+
+Never read/write a real `.codex/project-memory/` store. Preserve current T01R WIP exactly until reconciled inside owned paths; no reset, restore, delete, broad stage, amend, rebase or push. Errors are generic and do not echo rejected path/token/payload. Missing seam outside the ten paths is `BLOCKED` with exact contract named; do not expand the zone.
+
+## Expected commit scope
+
+One fresh atomic commit after review: `Close Project Memory core truth contracts`. It includes only the ten exact owned paths. It does not amend T01 or create a commit for failed T01R.
+
+## Contract return
+
+```text
+STATUS: DONE | BLOCKED
+COMMIT: <fresh sha or none>
+WRITE BARRIER: <CLI/direct append/zero-mutation verdict>
+SEMANTIC INSPECT: <goal failure/feedback/handoff/attention verdict>
+V1 COMPATIBILITY: <raw golden/additive legacy JSON/no-handoff verdict>
+GRAPHIFY RECEIPT: <single $ref/not_present independent facts verdict>
+ROBUSTNESS: <exit2/exit3/leading-dash/no-shell verdict>
+TESTS: <core, npm check, audit verdicts>
+FILES: <exact ten paths>
+SECURITY/WIP: <synthetic-only/non-echo/no-reset verdict>
+BLOCKERS/CONCERNS: <none or exact out-of-zone seam>
+```

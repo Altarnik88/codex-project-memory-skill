@@ -1,14 +1,14 @@
 # 03 — Fresh-chat continuity, freshness, inspect and bounded handoffs
 
-**Требования:** R03, R04, R05, R07, R08, R10, R11, R12, R13, R14, R15, R16, R17i, R18i
-**Blocked by:** 01R (и тем самым 01)
-**Волна:** 3
+**Требования:** R03, R04, R05, R07, R08, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D05, D08, D09, D10, D11
+**Blocked by:** 01S (и тем самым accepted 01; failed 01R не является dependency)
+**Волна:** 4
 **Status:** ready
 **Зона:** `.codex/skills/project-memory/scripts/lib/continuity/` · `.codex/skills/project-memory/scripts/tests/continuity/`
 
 ## Retry contract и точные seams
 
-Это новый запуск с нуля после reviewed T01R, а не продолжение заблокированной wave-2 попытки. Исполнитель сначала проверяет current T01+T01R baseline и использует только D05: closed `inspect-v1.schema.json` с `inspectVersion:1`, structured store/project/attention/failure/feedback/evidence/drift/legacy branches и conditional coordinator/handoff views; v2 `history --subject` приходит через `handleInspectCommand({...context,operation:"history"},[])`; correct v1 inspect/history остаётся в `legacy-v1`. Запрещены local/shadow inspect schema, direct top-level event filter, CLI/core edit или narrative fallback при schema mismatch. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+Это новый запуск с нуля после reviewed T01S, а не продолжение заблокированной wave-2 попытки или failed T01R. Исполнитель сначала проверяет current T01+T01S baseline и использует D05/D08–D11: closed `inspect-v1.schema.json` с exact `coordinator|handoff|legacy-v1` branches, семантическими attention/feedback/handoff conditionals, full handoff detail и selected locators; v2 `history --subject` приходит через `handleInspectCommand({...context,operation:"history"},[])`; additive v1 JSON — `operation:"legacy-inspect"`, тогда как bare v1 inspect/history остаются raw legacy. Запрещены local/shadow inspect schema, direct top-level event filter, CLI/core edit или narrative fallback при schema mismatch. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
 
 ## Что должно заработать
 
@@ -33,19 +33,22 @@
 - [ ] `inspect` text sections and ordering exactly match spec; no bare done/PASS/fresh/sync/accepted claim.
 - [ ] `inspect --json` validates closed schema, emits one JSON document, stable sorting and correct coordinator view.
 - [ ] `--subject` retains store/project/warnings and returns only linked events/entities; `history --subject` includes failure, lesson, feedback and retry sequence.
-- [ ] `--handoff` emits only one assignment, linked task/criteria/selected evidence/boundaries/warnings and excludes unrelated project records.
+- [ ] `--handoff` emits exactly one full HandoffDef-derived detail, one linked task, linked criteria, non-empty selected evidence locators, boundaries/warnings and excludes unrelated records; reduced summary cannot substitute.
 - [ ] LiveContext is captured once; source LF hashes, workspace versioned fingerprint, HEAD/status drift, partial/unreadable/missing and clock skew follow exact fresh/stale/unknown rules.
 - [ ] Verification and freshness aggregate independently; historical execution remains completed when live evidence becomes stale.
 - [ ] Goal-level failure without task/attempt renders first in attention with owner/responsible boundary, root-cause state, lesson/next action and evidence IDs in text, JSON and history.
-- [ ] Dissatisfied/rejected feedback renders lesson/action/correction plan and later retry link/change summary; output says structural fields changed, never that semantic novelty was proven.
+- [ ] Goal-only, blocked, failed execution, failed verification, rejected, contested and stale attention arrays use exact discriminators/bounds; task failure cannot enter `goalFailures`.
+- [ ] Satisfied/dissatisfied/rejected feedback renders only valid disposition/acceptance pairs; rejected/dissatisfied requires lesson/action/correction plan and later retry link/change summary, while output claims only structural change.
+- [ ] Reported/accepted/rejected handoffs retain report outcome; accepted/rejected retain coordinator reason/evidence; assigned cannot fabricate an outcome.
 - [ ] Unresolved automatic/manual contradictions render all claims as contested/unknown; latest timestamp or authority never silently wins.
 - [ ] Missing final goal, required stale/unknown evidence and blocking warnings remain explicit; inspect is read-only and does not rebuild projection.
 - [ ] Startup protocol fixtures demonstrate exact coordinator and subagent flows, while output states model compliance is not guaranteed.
-- [ ] V1 inspect remains a truthful legacy view, not synthesized v2 axes.
+- [ ] V1 bare inspect/history golden behavior remains exact; additive `inspect --json` returns only schema-valid `legacy-v1`, and subject/handoff is refused until explicit migration.
+- [ ] Canonical Graphify receipts render through the v2-contract `$ref`; `not_present` may retain installed version/HEAD/dirty facts but never graph-derived fields.
 
 ## Testing rules
 
-Use T01 core/helpers and the exact T01R D05 inspect/history seams; write only continuity suite files. Freeze clock/Git/source inputs for deterministic assertions; cover negative clock skew and partial fingerprint. Exercise public CLI text/JSON, not only render functions. Run `--suite continuity`, then `npm run check` and `npm run audit:dev`. Do not edit closed inspect schema, aggregator or core; mismatch = `BLOCKED`, never a local schema/parser workaround.
+Use T01 core/helpers and the exact reviewed T01S D05/D08–D11 inspect/history/v1 seams; write only continuity suite files. Freeze clock/Git/source inputs for deterministic assertions; cover negative clock skew and partial fingerprint. Exercise public CLI text/JSON, not only render functions. Run `--suite continuity`, then `npm run check` and `npm run audit:dev`. Do not edit closed schemas, aggregator or core; mismatch = `BLOCKED`, never a local schema/parser workaround.
 
 ## Non-goals
 
@@ -56,7 +59,7 @@ Use T01 core/helpers and the exact T01R D05 inspect/history seams; write only co
 
 ## Security и WIP boundaries
 
-Bounded view is a privacy boundary: no raw event payload dump, unrelated feedback, absolute paths, secrets, logs or Graphify answers. Write only continuity module/tests. Do not install, edit shared seams/state/manifest/research, stage unrelated changes or push. Missing/mismatched T01R D05 seam = `BLOCKED`; no workaround.
+Bounded view is a privacy boundary: no raw event payload dump, unrelated feedback, absolute paths, secrets, logs or Graphify answers. Write only continuity module/tests. Do not install, edit shared seams/state/manifest/research, stage unrelated changes or push. Missing/mismatched T01S continuity seam = `BLOCKED`; no workaround.
 
 ## Expected commit scope
 
@@ -72,5 +75,5 @@ FRESHNESS: <source/workspace/time aggregation verdict>
 ADVERSE HISTORY: <goal/task failure + feedback/retry verdict>
 TESTS: <continuity, npm check, audit verdicts>
 FILES: <only continuity zone>
-BLOCKERS/CONCERNS: <none or exact missing T01R D05 seam/dirty-zone overlap>
+BLOCKERS/CONCERNS: <none or exact missing T01S continuity seam/dirty-zone overlap>
 ```

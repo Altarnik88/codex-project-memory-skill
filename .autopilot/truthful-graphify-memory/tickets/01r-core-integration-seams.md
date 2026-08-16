@@ -1,14 +1,21 @@
 # 01R — Core integration seams for migration, continuity and Graphify
 
-**Требования:** R09, R10, R11, R13, R17i, R18i
+**Требования:** R09, R10, R11, R13, R17i, R18i, D04, D05, D06
 **Blocked by:** 01
 **Волна:** 2
-**Status:** ready
+**Status:** failed (3 repair cycles + final blind review; no accepted commit)
+**Superseded by:** 01S
 **Зона:** `.codex/skills/project-memory/scripts/lib/core/cli.mjs` · `.codex/skills/project-memory/scripts/lib/core/store.mjs` · `.codex/skills/project-memory/references/inspect-v1.schema.json` · `.codex/skills/project-memory/scripts/tests/core/integration-seams.test.mjs`
+
+## Terminal outcome
+
+T01R remains the truthful record of the first shared-seam repair, but its result is not a frozen dependency. Three repair cycles were followed by a final blind review that found cross-contract gaps outside this four-file zone: direct journal mutation barrier, semantic projection/inspect coupling, v1 JSON compatibility, canonical Graphify receipt and robustness boundaries. No accepted T01R commit exists. Current changes in the four owned paths are preserved as WIP and transfer to fresh-context T01S without reset/delete.
+
+Reviewer scope incident is bounded exactly: two read-only calls issued at workspace root returned exit 3 with a generic error, returned no store data and performed no writes. No further store access occurred. This is not evidence about store contents, validity or corruption.
 
 ## Что должно заработать
 
-Завершённый T01 остаётся runnable v2 core, а этот узкий repair добавляет только недостающие интеграционные seams, из-за которых прежняя wave 2 была заблокирована. После 01R migration, continuity и Graphify получают закрытые, проверяемые входы и могут быть реализованы в disjoint zones без обходов или правок core/schema. Production behavior за этими seams остаётся ответственностью T02/T03/T04.
+Завершённый T01 остаётся runnable v2 core. Этот historical repair попытался добавить недостающие integration seams, но не прошёл final review; критерии ниже сохраняются как evidence о первоначальном контракте, а авторитетный replacement находится в T01S. T02/T03/T04 не используют T01R напрямую.
 
 ## Из брифа, дословно
 
@@ -106,20 +113,18 @@ handleGraphifyCommand(context,[subcommand])
 
 Parser и dispatch ошибки остаются generic и не echo-ят rejected values. Marker/archive paths проходят существующие containment, regular-file, one-link и reparse guards; callback получает только bounded parsed receipt metadata, не raw archive bytes. Delimiter означает argv data boundary, не shell boundary: core и downstream никогда не используют shell. Tests не читают реальный `.codex/project-memory/`, env credentials, Graphify output или private data. Preserve unrelated/pre-existing WIP; stage только exact zone, без broad add/reset/restore/amend/rebase/push. Missing T01 seam или dirty overlap в owned paths = `BLOCKED`.
 
-## Expected commit scope
+## Historical expected commit scope (не достигнут)
 
-One atomic commit: `Add core integration seams for Project Memory v2`. Только `cli.mjs`, `store.mjs`, `inspect-v1.schema.json` и targeted `integration-seams.test.mjs` после exact diff и required checks; no amend/push.
+Планировался atomic commit `Add core integration seams for Project Memory v2`, но accepted commit не создан. Не commit-ить и не amend-ить этот failed ticket; T01S создаёт отдельный fresh commit только после полного truth closure.
 
 ## Contract return
 
 ```text
-STATUS: DONE | BLOCKED
-COMMIT: <sha or none>
-D04 MIGRATION SEAM: <flags/marker/routing/archive-callback verdict>
-D05 CONTINUITY SEAM: <closed inspect schema/v1 preservation/subject-history delegation verdict>
-D06 GRAPHIFY SEAM: <graph/timeout/delimiter/unknown-flag verdict>
-TESTS: <core, npm check, audit verdicts>
-FILES: <exact four owned paths only>
-SECURITY/WIP: <path/non-echo/no-shell/overlap verdict>
-BLOCKERS/CONCERNS: <none or exact missing dependency/seam>
+STATUS: FAILED
+COMMIT: none accepted
+REPAIR CYCLES: 3
+FINAL BLIND REVIEW: contract contradictions remained; T01S required
+FILES: four-path WIP preserved, not accepted or reset
+REVIEWER SCOPE INCIDENT: two read-only workspace-root calls -> exit 3 generic; no data; no writes; no further store access
+DOWNSTREAM: T02/T03/T04 must wait for reviewed T01S
 ```

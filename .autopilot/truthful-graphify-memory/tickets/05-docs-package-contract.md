@@ -1,8 +1,8 @@
 # 05 — Audited rationale, Skill/package contract and final verification
 
-**Требования:** R01, R02, R03, R09, R10, R11, R13, R14, R17i, R18i
+**Требования:** R01, R02, R03, R09, R10, R11, R13, R14, R17i, R18i, D07, D08, D09, D10, D11
 **Blocked by:** 02, 03, 04
-**Волна:** 4
+**Волна:** 5
 **Status:** ready
 **Зона:** `.codex/skills/project-memory/SKILL.md` · `.codex/skills/project-memory/references/schema.md` · `.codex/skills/project-memory/references/security-workflow.md` · `.codex/skills/project-memory/references/v2-design-rationale.md` · `.codex/skills/project-memory/agents/openai.yaml` · `README.md` · `SECURITY.md` · `examples/` · `.graphifyignore` · `scripts/validate-package.mjs` · `package.json` · `package-lock.json`
 
@@ -31,12 +31,12 @@ Canonical Skill/package объясняет и демонстрирует тол�
 ## Критерии приёмки
 
 - [ ] `v2-design-rationale.md` contains v1 preserve/change/test matrix, six compared alternatives, required evaluation dimensions, versioned primary-source links, winning rationale/tradeoff and rejected guarantees.
-- [ ] SKILL and `examples/AGENTS.snippet.md` carry normalized-identical startup protocol: coordinator inspect, live revalidation, bounded handoff, subagent report-only, coordinator-only canonical write and no compliance guarantee.
+- [ ] SKILL and `examples/AGENTS.snippet.md` carry normalized-identical startup protocol: v2 coordinator inspect, honest `legacy-v1` startup/no-handoff boundary, live revalidation, bounded full-assignment handoff, subagent report-only, coordinator-only canonical write and no compliance guarantee.
 - [ ] README documents v1 compatibility, explicit v2 init/record/inspect/migrate/Graphify commands, exact exit boundaries, deterministic projection and no-inference migration.
-- [ ] Schema/security workflow documents all enums, payload/projection/inspect contracts, goal/task failures, dissatisfaction lessons/actions, retry linkage, freshness/drift and prepared-marker operator flow.
+- [ ] Schema/security workflow documents all enums, payload/projection/three inspect branches, goal/task failures, dissatisfaction lessons/actions, handoff state/outcome coupling, retry linkage, freshness/drift, global marker write barrier and prepared-marker operator flow.
 - [ ] Examples are synthetic, schema-valid and cover new init, honest failed/blocking/rejected state, bounded handoff and Graphify receipt without secrets/PII/raw logs/absolute paths.
 - [ ] `.graphifyignore` explicitly excludes `.codex/project-memory/`; docs state helper never edits consumer ignore policy and `--no-gitignore` privacy reason.
-- [ ] Graphify section is pinned/version-qualified, names `graphifyy`/`graphify`, Apache-2.0 + retained MIT/NOTICE context, query-stamp disclosure and optional interoperability/non-endorsement.
+- [ ] Graphify section is pinned/version-qualified, names `graphifyy`/`graphify`, canonical `GraphifyReceiptV1` including truthful `not_present`, Apache-2.0 + retained MIT/NOTICE context, query-stamp disclosure and optional interoperability/non-endorsement.
 - [ ] Package validator checks all mandatory files, closed schema/template validity, event/schema/template/reducer parity metadata, protocol digest, rationale headings and package version consistency.
 - [ ] `package.json` remains private/UNLICENSED, runtime dependency-free and Node `>=22 <25`; package-lock changes only if metadata mechanically requires them, never dependency expansion.
 - [ ] Existing v1 examples and public claims remain accurate; no research/autopilot/runtime-store/private data is packaged.
@@ -45,7 +45,7 @@ Canonical Skill/package объясняет и демонстрирует тол�
 
 ## Testing rules
 
-Re-read T01, T01R and T02–T04 contract returns and actual public CLI before writing docs. Validate every command/example against the integrated implementation. Run targeted suites once if integration changed; then `npm run check` and `npm run audit:dev`. Inspect exact diff and package file list. Do not repair runtime modules/tests/schemas: an inconsistency is `BLOCKED` and returns to the owning ticket.
+Re-read T01, failed T01R evidence, accepted T01S and T02–T04 contract returns plus actual public CLI before writing docs. Validate every command/example against the integrated implementation. Run targeted suites once if integration changed; then `npm run check` and `npm run audit:dev`. Inspect exact diff and package file list. Do not repair runtime modules/tests/schemas: an inconsistency is `BLOCKED` and returns to the owning ticket, including schema work owned exclusively by T01S.
 
 ## Non-goals
 

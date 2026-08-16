@@ -1,14 +1,14 @@
 # 04 — Bounded Graphify observation and orientation query
 
-**Требования:** R09, R13, R17i, R18i
-**Blocked by:** 01R (и тем самым 01)
-**Волна:** 3
+**Требования:** R09, R13, R17i, R18i, D06, D10, D11
+**Blocked by:** 01S (и тем самым accepted 01; failed 01R не является dependency)
+**Волна:** 4
 **Status:** ready
 **Зона:** `.codex/skills/project-memory/scripts/lib/graphify/` · `.codex/skills/project-memory/scripts/tests/graphify/`
 
 ## Retry contract и точные seams
 
-Это новый запуск с нуля после reviewed T01R, а не продолжение заблокированной wave-2 попытки. Исполнитель сначала проверяет current T01+T01R baseline и использует только D06: `handleGraphifyCommand(context,[subcommand])`; `context.options.graph`; integer `context.options.timeoutMs` 1000–30000 с default 10000; ordered `context.options.passthrough` только после обязательного single `--` у query. Core уже сохраняет unknown/duplicate/pre-delimiter flags fail-closed. Запрещены повторный argv parser, permissive unknown-flag fallback, shell string reconstruction или обход delimiter. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+Это новый запуск с нуля после reviewed T01S, а не продолжение заблокированной wave-2 попытки или failed T01R. Исполнитель сначала проверяет current T01+T01S baseline и использует D06/D10/D11: `handleGraphifyCommand(context,[subcommand])`; `context.options.graph`; integer `context.options.timeoutMs` 1000–30000 с default 10000; ordered `context.options.passthrough` только после обязательного single `--` у query; canonical `GraphifyReceiptV1`. Core сохраняет unknown/duplicate/pre-delimiter flags fail-closed, но consumes известное `--graph` value как opaque token даже при leading `-`. Запрещены повторный argv parser, permissive unknown-flag fallback, shell string reconstruction или обход delimiter. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
 
 ## Что должно заработать
 
@@ -32,17 +32,19 @@ Project Memory работает без Graphify, а по явной команд
 - [ ] Detection uses only `graphify --version`; no Python imports or `.graphify_python/.graphify_root/.graphify_version` trust.
 - [ ] Default/custom graph path is repo-relative, contained, regular and non-reparse; outside/unsafe paths fail without payload read.
 - [ ] Observation streams raw SHA-256 under 64 MiB cap and tolerantly probes only top-level `built_at_commit`, `nodes`, `links|edges`; graph payload is never persisted.
-- [ ] Receipt validates closed contract and carries exact limitations; matching `built_at_commit` yields at most `commit_aligned_only`, dirty/semantic/corpus uncertainty remains explicit.
+- [ ] Receipt validates the single T01S `$defs/GraphifyReceiptV1`; matching `built_at_commit` yields at most `commit_aligned_only`, dirty/semantic/corpus uncertainty remains explicit.
+- [ ] `not_present` may carry independently detected Graphify version, repository HEAD and workspaceDirty, while graph-derived byte/hash/built commit fields are absent; unknown fields/states fail closed.
 - [ ] Missing fields, legacy edges, unknown version, malformed/oversized graph and CLI failure degrade to explicit state/exit 4 without blocking core commands.
 - [ ] Query allowlists only `query|path|explain`, max 20 bounded args, timeout 1–30 s, 64 KiB stdout/stderr caps, no shell.
 - [ ] Query environment sets `GRAPHIFY_QUERY_LOG_DISABLE=1`, filters provider secrets and discloses possible `last_query_stamp` write before execution.
 - [ ] Raw query result is returned transiently but never journal/evidence; durable claims require re-read current source.
 - [ ] Adapter never calls install/update/extract/check-update/watch/hooks, writes Graphify artifacts, edits ignores/guidance or accesses network itself.
 - [ ] Fake GraphifyRunner tests assert exact argv/env/timeout/truncation and zero Project Memory writes for observe/query.
+- [ ] Repo-relative `--graph -graph.json` reaches fake runner as one path argv item; empty value and standalone unknown pre-delimiter flags fail exit 2 before runner, with no shell.
 
 ## Testing rules
 
-Use only injectable T01 `GraphifyRunner`, the exact T01R D06 parsed context and synthetic bounded graph files; no Graphify install, subprocess to a real binary, provider credential or network. Assert handler-to-runner exact argv/env/timeout without reparsing CLI. Run `--suite graphify`, then `npm run check` and `npm run audit:dev`. Do not edit core/schema/aggregator/continuity/migration; missing seam = `BLOCKED`, never a local parser/workaround.
+Use only injectable T01 `GraphifyRunner`, the reviewed T01S D06/D10/D11 parsed context/receipt and synthetic bounded graph files; no Graphify install, subprocess to a real binary, provider credential or network. Assert handler-to-runner exact argv/env/timeout without reparsing CLI. Run `--suite graphify`, then `npm run check` and `npm run audit:dev`. Do not edit core/schema/aggregator/continuity/migration; missing seam = `BLOCKED`, never a local parser/workaround.
 
 ## Non-goals
 
@@ -53,7 +55,7 @@ Use only injectable T01 `GraphifyRunner`, the exact T01R D06 parsed context and 
 
 ## Security и WIP boundaries
 
-Treat graph/query text as untrusted data. Never echo credentials or persist absolute interpreter/root paths, node/edge payloads, logs or provider env. Write only Graphify module/tests. No dependency install, state/manifest/research edits, unrelated staging or push. Missing/mismatched T01R D06 seam = `BLOCKED`; no workaround.
+Treat graph/query text as untrusted data. Never echo credentials or persist absolute interpreter/root paths, node/edge payloads, logs or provider env. Write only Graphify module/tests. No dependency install, state/manifest/research edits, unrelated staging or push. Missing/mismatched T01S D06/D10/D11 seam = `BLOCKED`; no workaround.
 
 ## Expected commit scope
 
@@ -69,5 +71,5 @@ QUERY: <allowlist/env/timeout/cap/disclosure verdict>
 NO-AUTHORITY: <no payload persistence/source revalidation boundary>
 TESTS: <graphify, npm check, audit verdicts>
 FILES: <only graphify zone>
-BLOCKERS/CONCERNS: <none or exact missing T01R D06 seam/dirty-zone overlap>
+BLOCKERS/CONCERNS: <none or exact missing T01S Graphify seam/dirty-zone overlap>
 ```
