@@ -1,6 +1,6 @@
 # Интерфейсы: Project Memory v2
 
-**Ярус:** T2 · **записей тасков:** 7 (1 done, 1 failed, 5 pending) · **волны:** 5
+**Ярус:** T2 · **записей тасков:** 8 (1 done, 2 failed, 5 pending) · **волны:** 6
 
 Этот файл обязателен для каждого исполнителя. Таск не расширяет контракт и не редактирует чужую зону. Отсутствующая зависимость, несовместимый seam или потребность изменить shared-файл возвращается координатору как `BLOCKED`; исполнитель не устанавливает package, не обходит контракт и не «чинит заодно» соседнюю зону.
 
@@ -15,7 +15,7 @@
 | `render` | text and inspect JSON projections | `renderText(state,live)`, `renderInspectV1(state,live)` | stable ordering, warnings, truthfulness language |
 | `graphify-adapter` | bounded observation and allowlisted subprocess query | `observe(options) -> Receipt`, `query(options) -> OrientationResult` | env filtering, timeout/caps, tolerant top-level probe |
 
-Основной end-to-end seam — публичный CLI в synthetic Git repositories. Core имеет ровно три downstream dispatch injections: `migrationCommandHandler`, `continuityCommandHandler`, `graphifyCommandHandler`; production defaults — соответственно out-of-zone `handleMigrationCommand`, `handleInspectCommand`, `handleGraphifyCommand`. T01S подменяет только command handler, чтобы доказать parser/dispatch по exact context/args/call count и arbitrary bounded sentinel exit; core tests не закрепляют временный stub status/message downstream-модуля. Ни `io`, ни передаваемый handler context не содержит migration engine, continuity renderer, `GraphifyRunner`, process, shell или network seam. T02/T03/T04 отдельно владеют поведением default handlers; T04 один владеет injectable `GraphifyRunner` **за** default handler для exact argv/env/timeout tests без Graphify и сети. Test aggregation создан T01 и после этого только обнаруживает suite-файлы рекурсивно; T01S завершает core seams в двух exact core test files, а T02/T03/T04 не редактируют aggregator.
+Основной end-to-end seam — публичный CLI в synthetic Git repositories. Accepted T01 остаётся единственным implementation baseline. T01R и T01S terminal failed и не создали implementation commits. Всё ниже, что помечено T01T/D04–D11/D13, является planned frozen acceptance target, а не утверждением, что seam уже существует; D12 сохраняет историческую identity failed T01R. Planned core имеет ровно три downstream dispatch injections: `migrationCommandHandler`, `continuityCommandHandler`, `graphifyCommandHandler`; production defaults — соответственно out-of-zone `handleMigrationCommand`, `handleInspectCommand`, `handleGraphifyCommand`. T01T может подменять только command handler для exact context/args/call count и arbitrary bounded sentinel exit. Ни public `io`, ни handler context не содержит caller-controlled filesystem/freshness authority, migration engine, continuity renderer, `GraphifyRunner`, process, shell или network seam. T02/T03/T04 после acceptance T01T отдельно владеют поведением default handlers; actual live freshness и `inspect/history` rendering/observations принадлежат T03, а T04 один владеет injectable `GraphifyRunner` **за** default handler. Test aggregation создан T01 и не редактируется; T01T планирует закрыть matrix только в двух exact core test files.
 
 ## Стек и версии
 
@@ -50,11 +50,11 @@ node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite contin
 node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite graphify
 ```
 
-Aggregator рекурсивно открывает `.codex/skills/project-memory/scripts/tests/<suite>/*.test.mjs`; неизвестный/пустой suite отклоняется. Исполнитель запускает targeted suite после последнего изменения, затем перед commit — `npm run check` и `npm run audit:dev`. Не повторять неизменившийся check. Failure в чужой незавершённой wave-zone не чинить: зафиксировать имя check и вернуть coordinator-у.
+Aggregator рекурсивно открывает `.codex/skills/project-memory/scripts/tests/<suite>/*.test.mjs`; неизвестный/пустой suite отклоняется. T01T обязан перед любым implementation commit выполнить targeted/core/default checks, `npm run check` и `npm run audit:dev` и вернуть фактический результат каждого. Known T05 package-validator/allowlist gap может оставить `npm run check` red, но результат нельзя опустить или назвать green; T01T не исправляет его вне зоны, а T05 остаётся владельцем. Любой иной failure фиксируется по имени и возвращается coordinator-у. Не повторять неизменившийся check. На момент этого replan top-level state сохраняет последний accepted T01 baseline `21 passed / 0 failed`; focused T01S output не повышает его, broad post-review checks не заявлялись.
 
-## Публичные контракты T01 + T01S
+## Accepted T01 baseline и planned frozen contracts T01T
 
-T01 (`36ad329`) оставляет runnable core. T01R завершён как **failed/unaccepted** после трёх repair cycles и final blind review; его dirty exact-zone work — вход fresh-context T01S, а не frozen contract. Только после reviewed T01S commit следующие seams становятся frozen для wave 4:
+T01 (`36ad329`) оставляет runnable core. T01R завершён как **failed/unaccepted** после трёх repair cycles и final blind review. T01S завершён как **failed/unaccepted** после 2 repairs, 1 retry и 3 fresh blind review passes. Их dirty exact-zone work — вход fresh-context T01T, а не frozen contract. Следующие seams становятся frozen только после reviewed T01T implementation commit; до этого это план, не evidence:
 
 ```text
 core/store.mjs
@@ -63,28 +63,37 @@ core/store.mjs
   storePaths(root) -> {store,history,current,migrationMarker,historyV1,currentV1}
   assertMutationAllowed(root) -> void | throws MemoryError(exit 3)
   readV2Journal(root,{allowEmpty?,validateLegacyArchive?}) -> JournalRead
+  validateLegacyArchive(context) succeeds only by synchronous literal true
+  false|undefined|other non-true|Promise/thenable|throw -> MemoryError(exit 3), no acceptance/write
+  every bounded file read is open -> fstat/bound -> read same descriptor -> fstat/identity
 
 core/domain-v2.mjs
   validateDraft(draft,state) -> ValidDraft | throws MemoryError
   validateInspectSemantics(value) -> same value | throws MemoryError(exit 3)
   value is exactly a schema-valid coordinator/handoff InspectView or canonical GraphifyReceiptV1
-  pure post-schema checks own stable-ID/linkage/typed-branch/text-locator/commit relations; no local substitute
+  pure post-schema checks own stable-ID/linkage/typed-branch/NFC/text-locator/commit relations; no local substitute
   foldV2(events) -> ProjectState
   canonicalV2(value) -> string
+  replay revalidates goal/failure/lesson/task/attempt/handoff ownership and explicit contradiction lifecycle
+  task verification/acceptance recompute from criteria/evidence/user feedback, never execution/report cache
 
 core/journal-v2.mjs
   initializeV2(root,input,{clock}) -> CommitReceipt
-  appendV2(root,draft) -> CommitReceipt; any extra options reject
+  appendV2(root,draft) -> CommitReceipt; exactly two public arguments; filesystem/freshness options reject
   rebuildProjection(root) -> ProjectState
   every mutator invokes assertMutationAllowed after lock and before its first write
+  projection temp write+fsync descriptor identity must equal temp path identity immediately before rename
+  mismatch -> exit 3; prior canonical target unchanged; successful rename followed by directory fsync
 
 core/legacy-v1.mjs
   existing raw inspect/history surface stays byte-compatible
   readLegacyInspectInput(root) -> validated bounded legacy fields (read-only)
   renderLegacyInspectV1(root,{clock,git}) -> schema-valid view="legacy-v1"
+  legacy-v1 branch uses separate bounded permissive v1 refs, never v2 CanonicalText/typed/NFC refs
 
 core/cli.mjs
   main(argv,{stdin,stdout,stderr,clock?,git,migrationCommandHandler?,continuityCommandHandler?,graphifyCommandHandler?}) -> Promise<number>|number
+  no caller-controlled fileSystem/freshness/runner/renderer/migration-engine argument or alias
   clock is observable only for init/non-authorizing output; record freshness always uses internal system observation
   migration context.operation = "migrate"|"validate-marker"|"validate-v1-archive"|"doctor-marker"
   options.migrationAction = "start"|"resume"|"rollback"
@@ -93,7 +102,7 @@ core/cli.mjs
   Graphify options = {graph,timeoutMs,passthrough}; passthrough begins after one required `--`
   handler defaults: migration->handleMigrationCommand, continuity->handleInspectCommand, graphify->handleGraphifyCommand
   each injected handler receives exact (context,args), is dispatch-only, and is one of the only three downstream injections
-  handler context contains no runner/process/shell/network, renderer or migration-engine object
+  handler context contains no filesystem/freshness authority, runner/process/shell/network, renderer or migration-engine object
   known option values are opaque even when beginning `-`; empty/Cf/control-only values and subject+handoff conflict fail exit 2
 
 migration/index.mjs
@@ -118,13 +127,13 @@ references/projection-v2.schema.json
 assets/init-v2.template.json
 ```
 
-T01S owns the one bounded schema migration required by final review:
+T01T plans the bounded schema migration and D13 matrix required by the failed T01S final review; none of this is accepted implementation yet:
 
 - `v2-contract.schema.json`: semantic FeedbackDef stays authoritative and the previously unreferenced legacy `GraphifyReceipt` `$def` is replaced by canonical `GraphifyReceiptV1`;
 - `projection-v2.schema.json`: handoff state/report/decision coupling is closed; no journal format migration;
-- `inspect-v1.schema.json`: three exact branches (`coordinator`, `handoff`, `legacy-v1`), goal-only failure attention, feedback/handoff coupling, full handoff detail and selected evidence locator shapes; it `$ref`s the canonical receipt. Draft 2020-12 cannot prove primary stable-ID uniqueness by a property, dynamic membership across `tasks`, `criteria`, `handoffs`, `evidenceSummary` and `selectedEvidence`, typed-branch cross-field truth, or commit-aligned equality. The single pure `domain-v2.validateInspectSemantics(value)` owns those post-schema relations for coordinator/handoff views and canonical receipts. T03 and T04 must call it after their canonical schema succeeds and before emission/receipt acceptance; neither may add a local substitute.
+- `inspect-v1.schema.json`: three exact branches (`coordinator`, `handoff`, `legacy-v1`), goal-only failure attention, feedback/handoff coupling, full handoff detail and selected evidence locator shapes; it `$ref`s the canonical receipt. `legacy-v1` uses only v1-specific bounded permissive refs and never typed v2 canonical/NFC definitions. Draft 2020-12 owns closed shape/bounds/trim/control/path constraints but cannot prove Unicode NFC, primary stable-ID uniqueness, dynamic membership across arrays, typed-branch cross-field truth or commit-aligned equality. The single pure `domain-v2.validateInspectSemantics(value)` owns semantic-only NFC and those v2/receipt relations. Both schema and semantic layers are mandatory; T03/T04 call them in order and may not add a local substitute.
 
-The old Graphify `$def` was not referenced by an event payload or projection field, so replacing it does not rewrite an existing v2 journal. Projection/inspect artifacts are disposable and rebuild under the new contract. Wave-4 implementations may fill their own module but may not change function names, schemas, CLI routing, exit codes or aggregator. A seam defect is `BLOCKED` and a coordinator re-cut, never a cross-zone edit.
+The old Graphify `$def` was not referenced by an event payload or projection field, so the planned replacement does not authorize a v2 journal rewrite. Projection/inspect artifacts are disposable only after replay/domain validation. Wave-5 implementations may fill their own module after accepted T01T but may not change function names, schemas, CLI routing, exit codes or aggregator. A seam defect is `BLOCKED` and a coordinator re-cut, never a cross-zone edit.
 
 ## CLI/exit contract
 
@@ -136,7 +145,7 @@ The old Graphify `$def` was not referenced by an event payload or projection fie
 - Unknown flag/field/enum fails closed without echoing rejected content.
 - Exact prepared marker blocks every mutation at CLI and direct journal-v2 seams; only explicit migration resume/rollback may write.
 - Empty subject/value/positional tokens, Unicode `Cf`, and whitespace/control-only tokens are usage/schema exit 2. Simultaneous inspect `--subject` and `--handoff` is exit 2 before continuity dispatch. Malformed existing `.codex`/store components are integrity exit 3 before any mutation.
-- `--graph -graph.json` consumes `-graph.json` as opaque `context.options.graph`; ordered post-delimiter tokens remain `context.options.passthrough`. Both reach the selected Graphify command handler unchanged. T01S fake-handler tests execute zero runner/process/shell/network calls; only T04 may later forward them through the default handler to a runner.
+- `--graph -graph.json` consumes `-graph.json` as opaque `context.options.graph`; ordered post-delimiter tokens remain `context.options.passthrough`. Both are planned to reach the selected Graphify command handler unchanged. T01T fake-handler tests must execute zero filesystem/runner/process/shell/network calls; only T04 may later forward them through the default handler to a runner.
 
 ## Zone ownership and waves
 
@@ -144,13 +153,14 @@ The old Graphify `$def` was not referenced by an event payload or projection fie
 |---|---:|---|
 | T01 (done) | 1 | entrypoint; `scripts/lib/core/`; closed v2 schemas/template; test aggregator/helpers/core suite; seed-only `migration/index.mjs`, `continuity/index.mjs`, `graphify/index.mjs` |
 | T01R (failed evidence) | 2 | historical dirty paths: exact `core/cli.mjs`, `core/store.mjs`, `references/inspect-v1.schema.json`, `tests/core/integration-seams.test.mjs`; no active ownership |
-| T01S | 3 | exact `core/cli.mjs`, `core/store.mjs`, `core/journal-v2.mjs`, `core/domain-v2.mjs`, `core/legacy-v1.mjs`, `references/v2-contract.schema.json`, `references/projection-v2.schema.json`, `references/inspect-v1.schema.json`, `tests/core/integration-seams.test.mjs`, `tests/core/truth-closure.test.mjs` |
-| T02 | 4 | `scripts/lib/migration/`; `scripts/tests/migration/` |
-| T03 | 4 | `scripts/lib/continuity/`; `scripts/tests/continuity/` |
-| T04 | 4 | `scripts/lib/graphify/`; `scripts/tests/graphify/` |
-| T05 | 5 | Skill/package documentation, rationale, security, examples, `.graphifyignore`, package validator/metadata; no runtime module/schema edits |
+| T01S (failed evidence) | 3 | historical ten-path WIP; no active ownership and no implementation commit |
+| T01T (pending) | 4 | exact `core/cli.mjs`, `core/store.mjs`, `core/journal-v2.mjs`, `core/domain-v2.mjs`, `core/legacy-v1.mjs`, `references/v2-contract.schema.json`, `references/projection-v2.schema.json`, `references/inspect-v1.schema.json`, `tests/core/integration-seams.test.mjs`, `tests/core/truth-closure.test.mjs` |
+| T02 | 5 | `scripts/lib/migration/`; `scripts/tests/migration/` |
+| T03 | 5 | `scripts/lib/continuity/`; `scripts/tests/continuity/` |
+| T04 | 5 | `scripts/lib/graphify/`; `scripts/tests/graphify/` |
+| T05 | 6 | Skill/package documentation, rationale, security, examples, `.graphifyignore`, package validator/metadata; no runtime module/schema edits |
 
-T01 is complete. T01R is terminal failed evidence, not a success dependency; T01S is blocked by accepted T01, is serialized after the terminal T01R attempt by an explicit `supersedes: 01R` edge, and takes exclusive ownership of the dirty T01R paths without reset/delete. Its additional five exact paths are the minimum required for direct append guarding, semantic fold validation, v1 JSON adaptation and one canonical schema family. After reviewed T01S, T02/T03/T04 restart fresh in wave 4, own directory-disjoint zones and may only read core/schemas/aggregator. T05 starts only after all three wave-4 commits and may read runtime/tests but not edit them.
+T01 is complete. T01R and T01S are terminal failed evidence, not success dependencies. T01T is blocked only by accepted T01 and serializes after both failures through `supersedes: 01R, 01S`; it takes exclusive ownership of the same exact ten paths without reset/delete. The zone cannot expand: D12 closes the cross-surface matrix inside those paths or returns `BLOCKED`. After reviewed T01T, T02/T03/T04 restart fresh in wave 5, own directory-disjoint zones and may only read core/schemas/aggregator. T05 starts in wave 6 only after all three wave-5 commits and may read runtime/tests but not edit them.
 
 ## Security and WIP rules
 
@@ -163,23 +173,23 @@ T01 is complete. T01R is terminal failed evidence, not a success dependency; T01
 
 ## Plan validation: merge, payback, neighbour, G3
 
-- **Merge pass:** seven records remain because T01/T01R are immutable execution history. Among five pending tickets, T01S cannot merge with T02/T03/T04: it owns their shared frozen seams and must be reviewed before they fly; T02/T03/T04 remain separate independent failure domains; T05 must follow actual runtime behavior. No pending ticket is a boundary-only stub.
-- **Payback:** T01S owns 15 paired acceptance checks across five core files, three schemas and two targeted tests; downstream tickets each still deliver a runnable end-to-end behavior with 8+ checks.
-- **Neighbour:** T01R→T01S overlap is intentional and sequential after a terminal failed attempt. T02/T03/T04 share no wave-4 write path and have different public outcomes; T05 is wave 5 and owns no runtime/schema path.
-- **G3 forward:** every live R01–R18i maps to at least one accepted or pending implementation ticket; D04–D11 map to T01S and their downstream owner; D12 is already recorded as plan/state evidence. No live requirement is orphaned.
-- **G3 backward:** T01, T01S, T02, T03, T04 and T05 each cite direct R requirements; failed T01R remains only as requirement-linked historical evidence. No ticket or owned path is free-floating.
-- **G3 complete:** every pending ticket has blocker, immutable wave, exclusive zone and contract return. Wave 4 zones are disjoint, `interfaces.md` is authoritative before restart, and state/manifest are published with the same seven records/five waves.
+- **Merge pass:** eight records remain because T01/T01R/T01S are immutable execution history. Among five pending tickets, T01T cannot merge with T02/T03/T04: it owns their shared frozen seams and must be independently accepted before they fly; T02/T03/T04 remain separate failure domains; T05 must follow actual runtime behavior. No pending ticket is a boundary-only stub.
+- **Payback:** T01T owns closed matrix M01–M12 across five core files, three schemas and two targeted tests; downstream tickets each still deliver a runnable end-to-end behavior with 8+ checks.
+- **Neighbour:** T01R→T01S→T01T overlap is intentional and sequential after terminal failed attempts. T02/T03/T04 share no wave-5 write path and have different public outcomes; T05 is wave 6 and owns no runtime/schema path.
+- **G3 forward:** every live R01–R18i maps to at least one accepted or pending implementation ticket; D04–D11 and D13 map to pending T01T and, where applicable, their downstream owner; D12 is done historical evidence. No live requirement is orphaned.
+- **G3 backward:** T01, T01T, T02, T03, T04 and T05 each cite direct R requirements; failed T01R/T01S remain requirement-linked historical evidence. No ticket or owned path is free-floating.
+- **G3 complete:** every pending ticket has blocker, immutable wave, exclusive zone and contract return. Wave 5 zones are disjoint, `interfaces.md` carries planned seams before restart, and state/manifest publish the same eight records/six waves. No failed ticket is counted as acceptance.
 
 ## Из таска 01 — runnable v2 core
 
 - Store/version seam: `detectStoreVersion(...)`, `openStore(...)`.
 - Domain seam: `validateDraft(draft, state)`, `foldV2(events)`, `canonicalV2(value)`.
 - Journal seam: `initializeV2(...)`, `appendV2(...)`, `rebuildProjection(...)`.
-- CLI baseline is extended only by T01S to `main(argv,{...,migrationCommandHandler?,continuityCommandHandler?,graphifyCommandHandler?})`; helper reports version `2.0.0` while preserving the v1 command surface.
+- T01 helper reports version `2.0.0`; planned T01T must extend the CLI only through `main(argv,{...,migrationCommandHandler?,continuityCommandHandler?,graphifyCommandHandler?})` while preserving the v1 command surface and without filesystem/freshness injection.
 - Wave-2 module handlers are seeded in `scripts/lib/{migration,continuity,graphify}/index.mjs`; their owners replace only their own handler internals.
 - Closed artifacts: v2 event contract, v2 projection, inspect v1 envelope and init-v2 template schemas.
 - Test runner: `node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite <core|migration|continuity|graphify>`; no suite flag preserves the full v1 hardening path plus discovered suites.
-- Known concern: `npm run check` stays red until T05 updates the package allowlist/hash contract for intentional new files; `npm run audit:dev` is green.
+- Known concern: `npm run check` stays red until T05 updates the package allowlist/hash contract for intentional new files. Historical checks do not count as T01T evidence; current top-level accepted state remains T01 `21/0`.
 - Discovered contract D01: `TaskDef.requiredForGoal` is the only goal-completion membership flag; `userFacing` is presentation only.
 - Discovered contract D02: planned `task.revised` attaches newly declared task-owned criteria without dangling references; it preserves task goal/owner/visibility/requiredness and is forbidden after start.
 - Discovered contract D03: public callers cannot inject freshness authority into persistence; append/complete transitions re-observe live state through the internal journal/CLI seam.
@@ -196,3 +206,29 @@ T01 is complete. T01R is terminal failed evidence, not a success dependency; T01
 - Final review additionally found D07–D11, outside T01R's authority: direct append barrier, semantic inspect, v1 dual surface, canonical receipt and robustness closure. T01S owns the complete correction.
 - Reviewer scope incident is recorded only as observed: two read-only calls at workspace root returned generic exit 3, no data and no writes; no further store access occurred. It is not evidence of store contents or corruption.
 - T02/T03/T04 consume only reviewed T01S seams in wave 4. They may not reinterpret option names, add fallback parsing, edit core/schema, or salvage a workaround from the failed attempt.
+
+The references to T01S above are preserved historical T01R outcome text; T01S later also failed and is not a frozen seam.
+
+## Из failed таска 01S — evidence, не frozen seams
+
+- Terminal accounting: 2 repairs, 1 fresh changed-approach retry, 3 fresh blind review passes, no implementation commit.
+- Focused exported `run()` results remain historical repair evidence only. No broad post-review core/default/audit result is claimed; top-level accepted tests remain T01 `21 passed / 0 failed`.
+- Final blocker groups are preserved verbatim: `public fileSystem authority`; `validator false/non-success`; `temp rename identity`; `v1 schema compatibility/canonical text`; `task verification recompute`; `goal/failure/handoff ownership`; `manual contradiction lifecycle`.
+- These findings are coupled across core-owned append, replay, bounded projection data semantics, inspect schema/semantic fixtures, additive v1 and filesystem side effects. D13 therefore forbids accepting isolated point repairs or promoting one focused PASS; live freshness and actual inspect/history observations remain T03.
+- Exact ten-path WIP is preserved without reset/delete and transfers to pending T01T as input only. T01T supersedes both failed attempts and is the sole planned owner of the matrix.
+
+## Planned T01T D13 frozen I/O and truth seams
+
+- **Authority:** public `main`/store/journal/legacy exports expose no caller-controlled filesystem or freshness authority. `appendV2(root,draft)` accepts exactly two arguments; extra options reject.
+- **Archive validator:** `validateLegacyArchive(context)` is synchronous and succeeds only on literal `true`. `false`, `undefined`, any other non-true value, Promise/thenable or throw is integrity exit 3 and cannot authorize replay/projection.
+- **Reads:** bounded journal/projection/marker/archive/legacy reads bind type, link count, cap and identity to one open descriptor; post-read descriptor identity must still match. Reopening the path cannot replace that authority.
+- **Projection install:** temp bytes are written and fsynced through a retained descriptor; immediately before rename the temp path identity must equal that descriptor identity. Mismatch leaves the prior canonical projection unchanged; success fsyncs the directory.
+- **V1 additive:** `legacy-v1` uses separate bounded permissive schema refs and retains raw goldens. It never references typed v2 canonical/NFC definitions or enters continuity/shared v2 semantic validation.
+- **Canonical split:** JSON Schema owns closed shape, bounds, trim/control/path checks; domain semantics separately owns Unicode NFC. Both must pass for v2, and tests distinguish their failure boundaries.
+- **Task axes:** replay/fold recomputes persisted verification from active criteria/evidence and acceptance from user feedback; execution and handoff report never supply those values. Freshness is not persisted in projection and its live computation/observation remains T03.
+- **Lineage:** append and replay enforce coherent goal/failure/lesson/task/attempt/handoff subject and owner links plus terminal report outcome equality.
+- **Contradictions:** `claim.disputed` creates durable contested ProjectState/projection state; only explicit evidenced supersede/retract events may resolve it. Recency, authority or disappearance during fold never resolves it silently. Actual inspect/history visibility remains T03 acceptance.
+
+- **T03 boundary:** T01T may freeze closed inspect schemas, pure semantic validators, bounded projection data and injectable core routing fixtures only. It does not render continuity output, read live Git/source/clock freshness, or prove actual `inspect/history` observations.
+
+None of these bullets claims current implementation. They become frozen only after T01T matrix M01–M12, fresh implementation review, fresh adversarial access/no-side-effect review and required checks are green.

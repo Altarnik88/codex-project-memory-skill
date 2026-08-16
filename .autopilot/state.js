@@ -9,20 +9,20 @@ window.STATE =
   "briefFile": "2026-08-15-brief.md",
   "memoryFile": "AGENTS.md",
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-16T03:24:26+03:00",
+  "updatedAt": "2026-08-16T17:58:56+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
     { "id": "manifest",  "status": "done", "startedAt": "2026-08-15T21:30:17+03:00", "finishedAt": "2026-08-15T21:31:08+03:00" },
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
-    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "7 записей, 5 волн; T01R failed, T01S supersedes" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "1 из 7 принят; T01R failed после 3 ремонтов, следующий T01S" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01 принят; T01R final review failed; T01S pending" },
+    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "8 записей, 6 волн; T01R/T01S failed, T01T supersedes" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "1 из 8 принят; T01T pending, T02–T04 blocked" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01S failed после 3 fresh blind passes; T01T pending" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 30, "done": 5, "inTicket": 25, "inSpec": 0,
+    "total": 31, "done": 5, "inTicket": 26, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -71,18 +71,115 @@ window.STATE =
       "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11"],
       "blockedBy": ["01"],
       "supersedes": ["01R"],
+      "supersededBy": ["01T"],
       "wave": 3,
+      "zone": ["scripts/lib/core/cli.mjs", "scripts/lib/core/store.mjs", "scripts/lib/core/journal-v2.mjs", "scripts/lib/core/domain-v2.mjs", "scripts/lib/core/legacy-v1.mjs", "references/v2-contract.schema.json", "references/projection-v2.schema.json", "references/inspect-v1.schema.json", "scripts/tests/core/integration-seams.test.mjs", "scripts/tests/core/truth-closure.test.mjs"],
+      "status": "failed",
+      "recoveryReviewStartedAt": "2026-08-16T15:04:06+03:00",
+      "finishedAt": "2026-08-16T17:55:09+03:00",
+      "reviewStartedAt": "2026-08-16T17:21:48+03:00",
+      "repairStartedAt": "2026-08-16T15:26:54+03:00",
+      "retryStartedAt": "2026-08-16T16:32:12+03:00",
+      "retries": 1,
+      "repairs": 2,
+      "reviewPasses": [
+        { "pass": 1, "kind": "fresh blind", "verdict": "contract findings", "reviewStartedAt": "2026-08-16T15:04:06+03:00", "adversarialAccessOrder": "clean; other findings remained" },
+        {
+          "pass": 2,
+          "kind": "fresh blind",
+          "verdict": "13 accepted findings; fresh changed-approach retry required",
+          "reviewStartedAt": "2026-08-16T15:58:13+03:00",
+          "finishedAt": "2026-08-16T16:32:12+03:00",
+          "acceptedFindingCount": 13,
+          "acceptedMergedGroupCount": 9,
+          "acceptedMergedGroups": [
+            "empty-source freshness",
+            "claim verification binding",
+            "failure/lesson/handoff lineage",
+            "explicit manual dispute resolution",
+            "async archive validator fail-closed",
+            "schema/runtime canonical parity",
+            "safe lock/read identity I/O",
+            "optional presence equality",
+            "nullable finalGoalId/JCS recursive bounds"
+          ]
+        },
+        {
+          "pass": 3,
+          "kind": "fresh blind changed-approach review",
+          "verdict": "failed; seven cross-surface blocker groups remained; no implementation commit",
+          "reviewStartedAt": "2026-08-16T17:21:48+03:00",
+          "finishedAt": "2026-08-16T17:55:09+03:00",
+          "finalBlockerGroups": [
+            "public fileSystem authority",
+            "validator false/non-success",
+            "temp rename identity",
+            "v1 schema compatibility/canonical text",
+            "task verification recompute",
+            "goal/failure/handoff ownership",
+            "manual contradiction lifecycle"
+          ]
+        }
+      ],
+      "executorStatus": "DONE_WITH_CONCERNS",
+      "implementationCommit": null,
+      "repairEvidence": {
+        "repair": 2,
+        "focused": [
+          "truth-closure.test.mjs exported run() PASS (exit 0)",
+          "integration-seams.test.mjs exported run() PASS (exit 0)"
+        ],
+        "notClaimed": ["broad core suite", "default runner", "audit"]
+      },
+      "lastReview": {
+        "acceptedUniqueBlockers": ["independence", "claim authority matrix", "contradiction provenance/upsert", "projection bounds", "handoff uniqueness", "v1 byte goldens", "append prevalidation atomicity", "handler result validation"],
+        "deferred": ["Graphify argv bounds → T04"],
+        "rejectedByExplicitContract": ["user-actor-only goal rule", "ordinary-node-test findings"],
+        "duplicates": ["one v1 finding"]
+      },
+      "retryApproach": "Declarative invariant graph + centralized evidence/canonical validators + descriptor-first bounded I/O; hard stop if an 11th path, new event family, T02–T04 implementation is needed, or this fresh retry fails review.",
+      "lastOutcome": {
+        "wave": 3,
+        "status": "failed",
+        "implementationAccepted": false,
+        "implementationCommit": null,
+        "repairs": 2,
+        "retries": 1,
+        "freshBlindReviewPasses": 3,
+        "finalBlockerGroups": [
+          "public fileSystem authority",
+          "validator false/non-success",
+          "temp rename identity",
+          "v1 schema compatibility/canonical text",
+          "task verification recompute",
+          "goal/failure/handoff ownership",
+          "manual contradiction lifecycle"
+        ],
+        "testsBoundary": "focused exported run() evidence only; no broad post-review claim; top-level tests remain accepted T01 baseline",
+        "timingNote": "finishedAt is the recorded terminal state transition; exact reviewer completion time was not captured"
+      },
+      "concerns": ["Original implementation launch time was not captured; recoveryReviewStartedAt/reviewStartedAt are recovery review times, not a fabricated historical launch.", "An out-of-zone all-event fixture may require contract-aligned lineage data; unresolved and not hidden."]
+    },
+    {
+      "id": "01T",
+      "title": "Closed executable core truth matrix после failed T01R/T01S",
+      "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D13"],
+      "blockedBy": ["01"],
+      "supersedes": ["01R", "01S"],
+      "wave": 4,
       "zone": ["scripts/lib/core/cli.mjs", "scripts/lib/core/store.mjs", "scripts/lib/core/journal-v2.mjs", "scripts/lib/core/domain-v2.mjs", "scripts/lib/core/legacy-v1.mjs", "references/v2-contract.schema.json", "references/projection-v2.schema.json", "references/inspect-v1.schema.json", "scripts/tests/core/integration-seams.test.mjs", "scripts/tests/core/truth-closure.test.mjs"],
       "status": "pending",
       "retries": 0,
-      "repairs": 1
+      "repairs": 0,
+      "acceptance": "D13 closed executable core matrix M01–M12; no point-repair acceptance; live freshness and actual inspect/history remain T03",
+      "concerns": ["Preserved ten-path WIP is input only; no T01R/T01S implementation commit or broad post-review PASS exists"]
     },
     {
       "id": "02",
       "title": "Миграция v1→v2 и prepared-state recovery",
       "requirements": ["R02", "R10", "R13", "R17i", "R18i", "D04", "D07", "D09"],
-      "blockedBy": ["01S"],
-      "wave": 4,
+      "blockedBy": ["01T"],
+      "wave": 5,
       "zone": ["scripts/lib/migration/", "scripts/tests/migration/"],
       "status": "pending",
       "retries": 0,
@@ -101,8 +198,8 @@ window.STATE =
       "id": "03",
       "title": "Новый чат: freshness, inspect и handoff",
       "requirements": ["R03", "R04", "R05", "R07", "R08", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D05", "D08", "D09", "D10", "D11"],
-      "blockedBy": ["01S"],
-      "wave": 4,
+      "blockedBy": ["01T"],
+      "wave": 5,
       "zone": ["scripts/lib/continuity/", "scripts/tests/continuity/"],
       "status": "pending",
       "retries": 0,
@@ -121,8 +218,8 @@ window.STATE =
       "id": "04",
       "title": "Безопасные Graphify observation и query",
       "requirements": ["R09", "R13", "R17i", "R18i", "D06", "D10", "D11"],
-      "blockedBy": ["01S"],
-      "wave": 4,
+      "blockedBy": ["01T"],
+      "wave": 5,
       "zone": ["scripts/lib/graphify/", "scripts/tests/graphify/"],
       "status": "pending",
       "retries": 0,
@@ -142,7 +239,7 @@ window.STATE =
       "title": "Обоснование, контракт Skill/пакета и полная проверка",
       "requirements": ["R01", "R02", "R03", "R09", "R10", "R11", "R13", "R14", "R17i", "R18i", "D07", "D08", "D09", "D10", "D11"],
       "blockedBy": ["02", "03", "04"],
-      "wave": 5,
+      "wave": 6,
       "zone": ["SKILL.md", "references docs", "README.md", "SECURITY.md", "examples/", "package contract"],
       "status": "pending",
       "retries": 0,
@@ -156,6 +253,12 @@ window.STATE =
       "reason": "T01R failed after three repair cycles and final blind review; T01S closes the authoritative core/schema contract before downstream restart",
       "from": { "ticketRecords": 6, "waves": 4 },
       "to": { "ticketRecords": 7, "waves": 5 }
+    },
+    {
+      "at": "2026-08-16T17:55:09+03:00",
+      "reason": "T01S failed after two repairs, one retry and three fresh blind review passes; T01T replaces point repairs with the D13 closed executable core truth matrix before downstream restart",
+      "from": { "ticketRecords": 7, "waves": 5 },
+      "to": { "ticketRecords": 8, "waves": 6 }
     }
   ],
   "tests": { "passed": 21, "failed": 0 },

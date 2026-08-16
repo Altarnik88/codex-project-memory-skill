@@ -3,9 +3,26 @@
 **Требования:** R02, R03, R04, R05, R07, R08, R09, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D04, D05, D06, D07, D08, D09, D10, D11
 **Blocked by:** 01
 **Supersedes:** 01R (terminal failed evidence; not a success dependency)
+**Superseded by:** 01T
 **Волна:** 3
-**Status:** ready
+**Status:** failed (2 repairs, 1 retry, 3 fresh blind review passes; no implementation commit)
 **Зона:** `.codex/skills/project-memory/scripts/lib/core/cli.mjs` · `.codex/skills/project-memory/scripts/lib/core/store.mjs` · `.codex/skills/project-memory/scripts/lib/core/journal-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/domain-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/legacy-v1.mjs` · `.codex/skills/project-memory/references/v2-contract.schema.json` · `.codex/skills/project-memory/references/projection-v2.schema.json` · `.codex/skills/project-memory/references/inspect-v1.schema.json` · `.codex/skills/project-memory/scripts/tests/core/integration-seams.test.mjs` · `.codex/skills/project-memory/scripts/tests/core/truth-closure.test.mjs`
+
+## Terminal outcome — preserved failure history
+
+T01S завершён как `failed`: выполнены ровно 2 repairs, 1 fresh changed-approach retry и 3 fresh blind review passes; implementation commit не создан. Focused exported `run()` evidence из repair остаётся историческим и не означает принятие, broad core/default/audit checks после final review не заявляются, а top-level accepted test state остаётся на последнем принятом T01 baseline.
+
+Final blocker groups, verbatim:
+
+- `public fileSystem authority`
+- `validator false/non-success`
+- `temp rename identity`
+- `v1 schema compatibility/canonical text`
+- `task verification recompute`
+- `goal/failure/handoff ownership`
+- `manual contradiction lifecycle`
+
+Три fresh pass не дали `clean/clean`: changed-approach review показал, что эти группы пересекают append, replay, projection, inspect, v1 compatibility и I/O side effects. Поэтому point repair T01S не принимается, его exact ten-path WIP сохраняется без reset/delete, а новый T01T должен закрыть одну executable matrix D12. Ни один downstream таск не использует T01S как success dependency.
 
 ## Почему это новый таск
 
@@ -110,22 +127,20 @@ Reconcile the current four T01R dirty paths; do not reset them. Update only exis
 
 Never read/write a real `.codex/project-memory/` store. Preserve current T01R WIP exactly until reconciled inside owned paths; no reset, restore, delete, broad stage, amend, rebase or push. Errors are generic and do not echo rejected path/token/payload. Missing seam outside the ten paths is `BLOCKED` with exact contract named; do not expand the zone.
 
-## Expected commit scope
+## Historical expected commit scope (not achieved)
 
-One fresh atomic commit after review: `Close Project Memory core truth contracts`. It includes only the ten exact owned paths. It does not amend T01 or create a commit for failed T01R.
+Планировался fresh atomic commit `Close Project Memory core truth contracts` из десяти exact owned paths, но implementation commit не создан. T01 и failed T01R не изменялись; T01T наследует только WIP и требования, не успешный результат.
 
-## Contract return
+## Terminal contract return
 
 ```text
-STATUS: DONE | BLOCKED
-COMMIT: <fresh sha or none>
-WRITE BARRIER: <CLI/direct append/zero-mutation verdict>
-SEMANTIC INSPECT: <goal failure/feedback/handoff/attention verdict>
-V1 COMPATIBILITY: <raw golden/additive legacy JSON/no-handoff verdict>
-GRAPHIFY RECEIPT: <single $ref/not_present independent facts verdict>
-ROBUSTNESS: <exit2/exit3/leading-dash/no-shell verdict>
-TESTS: <core, npm check, audit verdicts>
-FILES: <exact ten paths>
-SECURITY/WIP: <synthetic-only/non-echo/no-reset verdict>
-BLOCKERS/CONCERNS: <none or exact out-of-zone seam>
+STATUS: FAILED
+COMMIT: none
+REPAIRS: 2
+RETRIES: 1
+FRESH BLIND REVIEW PASSES: 3
+FINAL BLOCKERS: public fileSystem authority; validator false/non-success; temp rename identity; v1 schema compatibility/canonical text; task verification recompute; goal/failure/handoff ownership; manual contradiction lifecycle
+TESTS: focused exported run() evidence only; no broad post-review claim; top-level state remains T01 baseline
+FILES: exact ten-path WIP preserved, not accepted or reset
+DOWNSTREAM: T02/T03/T04 must wait for reviewed T01T
 ```
