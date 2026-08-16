@@ -8,7 +8,7 @@
 
 ## Retry contract и точные seams
 
-Это новый запуск с нуля после reviewed T01S, а не продолжение заблокированной wave-2 попытки или failed T01R. Исполнитель сначала проверяет current T01+T01S baseline и использует D06/D10/D11: `handleGraphifyCommand(context,[subcommand])`; `context.options.graph`; integer `context.options.timeoutMs` 1000–30000 с default 10000; ordered `context.options.passthrough` только после обязательного single `--` у query; canonical `GraphifyReceiptV1`. Core сохраняет unknown/duplicate/pre-delimiter flags fail-closed, но consumes известное `--graph` value как opaque token даже при leading `-`. Запрещены повторный argv parser, permissive unknown-flag fallback, shell string reconstruction или обход delimiter. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+Это новый запуск с нуля после reviewed T01S, а не продолжение заблокированной wave-2 попытки или failed T01R. Исполнитель сначала проверяет current T01+T01S baseline и использует D06/D10/D11: production default `handleGraphifyCommand(context,[subcommand])`; `context.options.graph`; integer `context.options.timeoutMs` 1000–30000 с default 10000; ordered `context.options.passthrough` только после обязательного single `--` у query; canonical `GraphifyReceiptV1`. Core сохраняет unknown/duplicate/pre-delimiter flags fail-closed и уже доказал exact parsed dispatch через fake command handler без runner. T04 alone owns the injectable `GraphifyRunner` behind the default handler and may now forward opaque leading-dash graph data to it. Запрещены повторный argv parser, permissive unknown-flag fallback, shell string reconstruction или обход delimiter. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
 
 ## Что должно заработать
 
@@ -40,11 +40,11 @@ Project Memory работает без Graphify, а по явной команд
 - [ ] Raw query result is returned transiently but never journal/evidence; durable claims require re-read current source.
 - [ ] Adapter never calls install/update/extract/check-update/watch/hooks, writes Graphify artifacts, edits ignores/guidance or accesses network itself.
 - [ ] Fake GraphifyRunner tests assert exact argv/env/timeout/truncation and zero Project Memory writes for observe/query.
-- [ ] Repo-relative `--graph -graph.json` reaches fake runner as one path argv item; empty value and standalone unknown pre-delimiter flags fail exit 2 before runner, with no shell.
+- [ ] Through the production default handler, repo-relative `--graph -graph.json` reaches T04's fake runner as one path argv item and ordered passthrough remains exact; core fake-handler coverage is not reused as runner evidence. Empty value and standalone unknown pre-delimiter flags fail exit 2 before handler/runner, with no shell.
 
 ## Testing rules
 
-Use only injectable T01 `GraphifyRunner`, the reviewed T01S D06/D10/D11 parsed context/receipt and synthetic bounded graph files; no Graphify install, subprocess to a real binary, provider credential or network. Assert handler-to-runner exact argv/env/timeout without reparsing CLI. Run `--suite graphify`, then `npm run check` and `npm run audit:dev`. Do not edit core/schema/aggregator/continuity/migration; missing seam = `BLOCKED`, never a local parser/workaround.
+Use only the T04-owned injectable `GraphifyRunner` behind default `handleGraphifyCommand`, the reviewed T01S D06/D10/D11 parsed context/receipt and synthetic bounded graph files; never pass a runner through core `main()` or reinterpret its fake-handler dispatch test. No Graphify install, subprocess to a real binary, provider credential or network. Assert default-handler-to-runner exact argv/env/timeout without reparsing CLI. Run `--suite graphify`, then `npm run check` and `npm run audit:dev`. Do not edit core/schema/aggregator/continuity/migration; missing seam = `BLOCKED`, never a local parser/workaround.
 
 ## Non-goals
 

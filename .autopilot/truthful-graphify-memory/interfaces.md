@@ -15,7 +15,7 @@
 | `render` | text and inspect JSON projections | `renderText(state,live)`, `renderInspectV1(state,live)` | stable ordering, warnings, truthfulness language |
 | `graphify-adapter` | bounded observation and allowlisted subprocess query | `observe(options) -> Receipt`, `query(options) -> OrientationResult` | env filtering, timeout/caps, tolerant top-level probe |
 
-Основной end-to-end seam — публичный CLI в synthetic Git repositories. Единственный внешний injectable seam — `GraphifyRunner`; он нужен для exact argv/env/timeout tests без Graphify и сети. Test aggregation создан T01 и после этого только обнаруживает suite-файлы рекурсивно; T01S завершает core seams в двух exact core test files, а T02/T03/T04 не редактируют aggregator.
+Основной end-to-end seam — публичный CLI в synthetic Git repositories. Graphify имеет два несливаемых test layers: T01S core может подменить только `graphifyCommandHandler` для доказательства parser/dispatch без runner/process/network; production default остаётся out-of-zone `handleGraphifyCommand`. T04 отдельно владеет injectable `GraphifyRunner` **за** default handler для exact argv/env/timeout tests без Graphify и сети. Test aggregation создан T01 и после этого только обнаруживает suite-файлы рекурсивно; T01S завершает core seams в двух exact core test files, а T02/T03/T04 не редактируют aggregator.
 
 ## Стек и версии
 
@@ -82,13 +82,14 @@ core/legacy-v1.mjs
   renderLegacyInspectV1(root,{clock,git}) -> schema-valid view="legacy-v1"
 
 core/cli.mjs
-  main(argv,{stdin,stdout,stderr,clock?,git,graphifyRunner?}) -> Promise<number>|number
+  main(argv,{stdin,stdout,stderr,clock?,git,graphifyCommandHandler?}) -> Promise<number>|number
   clock is observable only for init/non-authorizing output; record freshness always uses internal system observation
   migration context.operation = "migrate"|"validate-marker"|"validate-v1-archive"|"doctor-marker"
   options.migrationAction = "start"|"resume"|"rollback"
   continuity linked history = handleInspectCommand({...context,operation:"history"},[])
   v1 bare inspect/history and v1 inspect --json = legacy-v1; continuity is never called for a v1 store
   Graphify options = {graph,timeoutMs,passthrough}; passthrough begins after one required `--`
+  graphifyCommandHandler defaults to out-of-zone handleGraphifyCommand and receives (context,[subcommand]); injected handler is dispatch-only
   known option values are opaque even when beginning `-`; empty values/subjects fail exit 2
 
 migration/index.mjs
@@ -101,6 +102,7 @@ continuity/index.mjs
 
 graphify/index.mjs
   handleGraphifyCommand(context,args) -> exitCode
+  T04 alone owns runner/process invocation behind this default handler; GraphifyRunner is not a core main() injection
 ```
 
 Closed schemas delivered by T01:
@@ -129,7 +131,7 @@ The old Graphify `$def` was not referenced by an event payload or projection fie
 - Unknown flag/field/enum fails closed without echoing rejected content.
 - Exact prepared marker blocks every mutation at CLI and direct journal-v2 seams; only explicit migration resume/rollback may write.
 - Empty subject/value/positional tokens are usage/schema exit 2. Malformed existing `.codex`/store components are integrity exit 3 before any mutation.
-- `--graph -graph.json` consumes `-graph.json` as an opaque repo-relative value and reaches the adapter as an argv item; it never becomes a shell fragment or an unknown flag.
+- `--graph -graph.json` consumes `-graph.json` as opaque `context.options.graph`; ordered post-delimiter tokens remain `context.options.passthrough`. Both reach the selected Graphify command handler unchanged. T01S fake-handler tests execute zero runner/process/shell/network calls; only T04 may later forward them through the default handler to a runner.
 
 ## Zone ownership and waves
 
@@ -185,7 +187,7 @@ T01 is complete. T01R is terminal failed evidence, not a success dependency; T01
 - D04 store paths: `storePaths(root)` adds `migrationMarker`, `historyV1`, `currentV1`; neither `MIGRATION.json` nor archive presence alone is treated as the prepared marker.
 - D05 inspect contract: `inspect-v1.schema.json` is the closed structured envelope from the spec with exact coordinator/handoff conditional branches; narrative arrays cannot substitute for typed attention/failure/feedback/evidence/drift fields. Schema owns shape/bounds, while pure `validateInspectSemantics(view)` owns dynamic handoff cross-array linkage after schema success and before emission.
 - D05 history routing: v2 `history --subject` calls `handleInspectCommand({...context,operation:"history"},[])`; plain v2 history remains core and every valid v1 command remains on `legacy-v1` dispatch.
-- D06 Graphify routing: core parses repo-relative `--graph`, integer `--timeout-ms` (1000–30000, default 10000) and one required query delimiter `--`; only post-delimiter tokens become `options.passthrough` and unknown pre-delimiter flags still fail closed.
+- D06 Graphify routing: core parses repo-relative `--graph`, integer `--timeout-ms` (1000–30000, default 10000) and one required query delimiter `--`; only post-delimiter tokens become `options.passthrough` and unknown pre-delimiter flags still fail closed. Injectable `graphifyCommandHandler` proves this dispatch without crossing into T04; production default is `handleGraphifyCommand`, whose future runner remains T04-owned.
 - Final review additionally found D07–D11, outside T01R's authority: direct append barrier, semantic inspect, v1 dual surface, canonical receipt and robustness closure. T01S owns the complete correction.
 - Reviewer scope incident is recorded only as observed: two read-only calls at workspace root returned generic exit 3, no data and no writes; no further store access occurred. It is not evidence of store contents or corruption.
 - T02/T03/T04 consume only reviewed T01S seams in wave 4. They may not reinterpret option names, add fallback parsing, edit core/schema, or salvage a workaround from the failed attempt.

@@ -64,7 +64,7 @@ Core имеет один непротиворечивый truth boundary до п
 
 - Empty `--subject`, required option value или positional token — usage/schema exit 2 without echo; whitespace/control-only values также invalid.
 - Existing `.codex` и store directory components должны быть contained real directories ожидаемого типа, без file/symlink/reparse substitution. Malformed component — integrity exit 3 before mutation; init может создать только missing safe directories.
-- Значение известного option поглощается как opaque следующий argv token даже при leading `-`: `--graph -graph.json` доходит до adapter одним path value. Самостоятельный неизвестный pre-delimiter flag остаётся exit 2. Shell string не строится.
+- Значение известного option поглощается как opaque следующий argv token даже при leading `-`. Core `main(...,{graphifyCommandHandler?})` по умолчанию вызывает out-of-zone `handleGraphifyCommand`, но T01S tests подменяют только command handler: `--graph -graph.json` приходит как exact `context.options.graph`, post-delimiter tokens — как ordered `context.options.passthrough`. Самостоятельный неизвестный pre-delimiter flag остаётся exit 2; injected handler не вызывает runner/process/shell/network.
 
 ## Критерии приёмки — positive и negative в каждой строке
 
@@ -80,7 +80,7 @@ Core имеет один непротиворечивый truth boundary до п
 - [ ] `not_present` receipt с detected version, real HEAD и truthful dirty flag проходит без graph-derived keys; receipt с `not_present` плюс byte/hash/built commit отклоняется.
 - [ ] Present graph receipt с bounded byte size/raw hash проходит; missing required graph facts, `current_for_scope`, unknown state/field или more than 50 limitations отклоняются. Inspect and adapter validate against the same `$id/$ref`.
 - [ ] Non-empty valid subject/positionals проходят; empty or whitespace/control-only subject/required positional token дают exit 2, generic non-echo и zero writes.
-- [ ] `--graph -graph.json` и post-delimiter leading-dash data достигают fake GraphifyRunner in exact order; standalone unknown pre-delimiter flag и missing value отклоняются before runner, with no shell invocation.
+- [ ] `--graph -graph.json` и post-delimiter leading-dash tokens достигают injected fake `graphifyCommandHandler(context,[subcommand])` как exact opaque `options.graph` и ordered `options.passthrough`; standalone unknown pre-delimiter flag и missing value отклоняются before handler. Runner/process/shell/network spies остаются zero-call; T01S не утверждает adapter/runner execution.
 - [ ] Все семь attention arrays принимают только свой discriminator и ≤50 unique stable IDs; wrong discriminator, duplicate ID, item 51 и unknown category/field отклоняются.
 - [ ] Existing semantically valid T01 v2 journal validates and rebuilds projection under tightened contracts; schema migration не меняет journal bytes, а intentionally invalid semantic fixture fails closed instead of being normalized.
 
@@ -93,13 +93,13 @@ Core имеет один непротиворечивый truth boundary до п
 
 ## Testing rules
 
-Reconcile the current four T01R dirty paths; do not reset them. Update only existing `integration-seams.test.mjs` and add only `truth-closure.test.mjs`. Use public CLI subprocesses plus direct exported `appendV2`/`validateInspectSemantics`, synthetic temp Git repositories, fake GraphifyRunner and snapshot-before/after tree digests. Test the semantic seam with frozen schema-valid objects, input deep-equality before/after, boundary-size arrays and renderer/I/O/store spies that must remain untouched. No real runtime store, Graphify binary, network or secrets. Run `node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite core`; after the last change run `npm run check` and `npm run audit:dev`. Exact diff must contain only the ten owned paths.
+Reconcile the current four T01R dirty paths; do not reset them. Update only existing `integration-seams.test.mjs` and add only `truth-closure.test.mjs`. Use public CLI subprocesses plus direct exported `appendV2`/`validateInspectSemantics`, synthetic temp Git repositories, fake `graphifyCommandHandler` and snapshot-before/after tree digests. The fake handler records only context/args and returns a bounded exit code; runner/process/shell/network spies must remain untouched. Test the semantic seam with frozen schema-valid objects, input deep-equality before/after, boundary-size arrays and renderer/I/O/store spies that must remain untouched. No real runtime store, Graphify binary, network or secrets. Run `node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite core`; after the last change run `npm run check` and `npm run audit:dev`. Exact diff must contain only the ten owned paths.
 
 ## Non-goals
 
 - No migration bytes/phases/resume/rollback implementation (T02).
 - No continuity renderer/freshness/history traversal beyond frozen routing and schemas (T03).
-- No Graphify file observation or subprocess behavior (T04).
+- No Graphify file observation, GraphifyRunner, process, shell or network behavior (T04); T01S owns parsed handler dispatch only.
 - No Skill/README/security/examples/package/state/manifest/research edits in the implementation commit (T05/coordinator).
 - No new event family, v2 epoch rewrite, Graphify refresh/install/update/extract/watch/hooks, automatic repair or model-compliance guarantee.
 
