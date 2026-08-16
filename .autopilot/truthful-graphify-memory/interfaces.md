@@ -8,14 +8,14 @@
 
 | Модуль | Владеет | Выставляет | Прячет |
 |---|---|---|---|
-| `cli` | parsing, exit codes, stdout/stderr contract | `main(argv, io) -> exitCode`; `io.clock` only for init/non-authorizing output, never record freshness | command routing и user-facing errors |
-| `journal` | version detection, v1/v2 read, lock, append, atomic projection, migration | `openStore(root)`, `assertMutationAllowed(root)`, `appendV2(root,draft)`, `migrateV1DryRun()`, `migrateV1()`; extra append options reject | fsync order, file identities, hash chain, crash states |
-| `domain-v2` | schemas, IDs, enums, transition invariants, deterministic fold | `validateDraft(draft,state)`, `fold(events) -> ProjectState` | event-specific payload rules и aggregate axes |
+| `cli` | parsing, exit codes, stdout/stderr contract | `main(argv,{...,migrationCommandHandler?,continuityCommandHandler?,graphifyCommandHandler?}) -> exitCode`; exactly three downstream handler injections, with defaults outside core; `io.clock` only for init/non-authorizing output, never record freshness | command routing и user-facing errors |
+| `journal` | version detection, v1/v2 read, lock, append, atomic projection and migration-marker write barrier | `openStore(root)`, `assertMutationAllowed(root)`, `appendV2(root,draft)`; extra append options reject; no migration engine/runner/renderer behavior | fsync order, file identities, hash chain, crash states |
+| `domain-v2` | schemas, IDs, enums, transition invariants, deterministic fold | `validateDraft(draft,state)`, pure `validateInspectSemantics(value) -> same value`, `fold(events) -> ProjectState` | event-specific payload rules, aggregate axes и shared post-schema cross-field truth |
 | `freshness` | live source/time/Git comparison | `evaluate(evidence, live, now) -> fresh|stale|unknown|not_applicable` | predicate-specific drift rules |
 | `render` | text and inspect JSON projections | `renderText(state,live)`, `renderInspectV1(state,live)` | stable ordering, warnings, truthfulness language |
 | `graphify-adapter` | bounded observation and allowlisted subprocess query | `observe(options) -> Receipt`, `query(options) -> OrientationResult` | env filtering, timeout/caps, tolerant top-level probe |
 
-Основной end-to-end seam — публичный CLI в synthetic Git repositories. Graphify имеет два несливаемых test layers: T01S core может подменить только `graphifyCommandHandler` для доказательства parser/dispatch без runner/process/network; production default остаётся out-of-zone `handleGraphifyCommand`. T04 отдельно владеет injectable `GraphifyRunner` **за** default handler для exact argv/env/timeout tests без Graphify и сети. Test aggregation создан T01 и после этого только обнаруживает suite-файлы рекурсивно; T01S завершает core seams в двух exact core test files, а T02/T03/T04 не редактируют aggregator.
+Основной end-to-end seam — публичный CLI в synthetic Git repositories. Core имеет ровно три downstream dispatch injections: `migrationCommandHandler`, `continuityCommandHandler`, `graphifyCommandHandler`; production defaults — соответственно out-of-zone `handleMigrationCommand`, `handleInspectCommand`, `handleGraphifyCommand`. T01S подменяет только command handler, чтобы доказать parser/dispatch по exact context/args/call count и arbitrary bounded sentinel exit; core tests не закрепляют временный stub status/message downstream-модуля. Ни `io`, ни передаваемый handler context не содержит migration engine, continuity renderer, `GraphifyRunner`, process, shell или network seam. T02/T03/T04 отдельно владеют поведением default handlers; T04 один владеет injectable `GraphifyRunner` **за** default handler для exact argv/env/timeout tests без Graphify и сети. Test aggregation создан T01 и после этого только обнаруживает suite-файлы рекурсивно; T01S завершает core seams в двух exact core test files, а T02/T03/T04 не редактируют aggregator.
 
 ## Стек и версии
 
@@ -66,7 +66,9 @@ core/store.mjs
 
 core/domain-v2.mjs
   validateDraft(draft,state) -> ValidDraft | throws MemoryError
-  validateInspectSemantics(view) -> view | throws MemoryError(exit 3)
+  validateInspectSemantics(value) -> same value | throws MemoryError(exit 3)
+  value is exactly a schema-valid coordinator/handoff InspectView or canonical GraphifyReceiptV1
+  pure post-schema checks own stable-ID/linkage/typed-branch/text-locator/commit relations; no local substitute
   foldV2(events) -> ProjectState
   canonicalV2(value) -> string
 
@@ -82,15 +84,17 @@ core/legacy-v1.mjs
   renderLegacyInspectV1(root,{clock,git}) -> schema-valid view="legacy-v1"
 
 core/cli.mjs
-  main(argv,{stdin,stdout,stderr,clock?,git,graphifyCommandHandler?}) -> Promise<number>|number
+  main(argv,{stdin,stdout,stderr,clock?,git,migrationCommandHandler?,continuityCommandHandler?,graphifyCommandHandler?}) -> Promise<number>|number
   clock is observable only for init/non-authorizing output; record freshness always uses internal system observation
   migration context.operation = "migrate"|"validate-marker"|"validate-v1-archive"|"doctor-marker"
   options.migrationAction = "start"|"resume"|"rollback"
   continuity linked history = handleInspectCommand({...context,operation:"history"},[])
   v1 bare inspect/history and v1 inspect --json = legacy-v1; continuity is never called for a v1 store
   Graphify options = {graph,timeoutMs,passthrough}; passthrough begins after one required `--`
-  graphifyCommandHandler defaults to out-of-zone handleGraphifyCommand and receives (context,[subcommand]); injected handler is dispatch-only
-  known option values are opaque even when beginning `-`; empty values/subjects fail exit 2
+  handler defaults: migration->handleMigrationCommand, continuity->handleInspectCommand, graphify->handleGraphifyCommand
+  each injected handler receives exact (context,args), is dispatch-only, and is one of the only three downstream injections
+  handler context contains no runner/process/shell/network, renderer or migration-engine object
+  known option values are opaque even when beginning `-`; empty/Cf/control-only values and subject+handoff conflict fail exit 2
 
 migration/index.mjs
   handleMigrationCommand(context,args) -> exitCode
@@ -98,10 +102,11 @@ migration/index.mjs
 continuity/index.mjs
   handleInspectCommand(context,args) -> exitCode
   createLiveContext(root,{clock,git}) -> LiveContext
-  schema-validates each v2 coordinator/handoff view, then calls validateInspectSemantics(view) before any text/JSON emission
+  schema-validates each v2 coordinator/handoff view, then calls the shared validateInspectSemantics(view) before any text/JSON emission
 
 graphify/index.mjs
   handleGraphifyCommand(context,args) -> exitCode
+  schema-validates canonical GraphifyReceiptV1, then calls the shared validateInspectSemantics(receipt) before receipt acceptance/emission
   T04 alone owns runner/process invocation behind this default handler; GraphifyRunner is not a core main() injection
 ```
 
@@ -117,7 +122,7 @@ T01S owns the one bounded schema migration required by final review:
 
 - `v2-contract.schema.json`: semantic FeedbackDef stays authoritative and the previously unreferenced legacy `GraphifyReceipt` `$def` is replaced by canonical `GraphifyReceiptV1`;
 - `projection-v2.schema.json`: handoff state/report/decision coupling is closed; no journal format migration;
-- `inspect-v1.schema.json`: three exact branches (`coordinator`, `handoff`, `legacy-v1`), goal-only failure attention, feedback/handoff coupling, full handoff detail and selected evidence locator shapes; it `$ref`s the canonical receipt. Draft 2020-12 cannot prove dynamic membership across `tasks`, `criteria`, `handoffs`, `evidenceSummary` and `selectedEvidence`, so `domain-v2.validateInspectSemantics(view)` owns that post-schema linkage.
+- `inspect-v1.schema.json`: three exact branches (`coordinator`, `handoff`, `legacy-v1`), goal-only failure attention, feedback/handoff coupling, full handoff detail and selected evidence locator shapes; it `$ref`s the canonical receipt. Draft 2020-12 cannot prove primary stable-ID uniqueness by a property, dynamic membership across `tasks`, `criteria`, `handoffs`, `evidenceSummary` and `selectedEvidence`, typed-branch cross-field truth, or commit-aligned equality. The single pure `domain-v2.validateInspectSemantics(value)` owns those post-schema relations for coordinator/handoff views and canonical receipts. T03 and T04 must call it after their canonical schema succeeds and before emission/receipt acceptance; neither may add a local substitute.
 
 The old Graphify `$def` was not referenced by an event payload or projection field, so replacing it does not rewrite an existing v2 journal. Projection/inspect artifacts are disposable and rebuild under the new contract. Wave-4 implementations may fill their own module but may not change function names, schemas, CLI routing, exit codes or aggregator. A seam defect is `BLOCKED` and a coordinator re-cut, never a cross-zone edit.
 
@@ -130,7 +135,7 @@ The old Graphify `$def` was not referenced by an event payload or projection fie
 - Read-only commands do not repair, truncate, checkpoint, query Graphify or raise freshness.
 - Unknown flag/field/enum fails closed without echoing rejected content.
 - Exact prepared marker blocks every mutation at CLI and direct journal-v2 seams; only explicit migration resume/rollback may write.
-- Empty subject/value/positional tokens are usage/schema exit 2. Malformed existing `.codex`/store components are integrity exit 3 before any mutation.
+- Empty subject/value/positional tokens, Unicode `Cf`, and whitespace/control-only tokens are usage/schema exit 2. Simultaneous inspect `--subject` and `--handoff` is exit 2 before continuity dispatch. Malformed existing `.codex`/store components are integrity exit 3 before any mutation.
 - `--graph -graph.json` consumes `-graph.json` as opaque `context.options.graph`; ordered post-delimiter tokens remain `context.options.passthrough`. Both reach the selected Graphify command handler unchanged. T01S fake-handler tests execute zero runner/process/shell/network calls; only T04 may later forward them through the default handler to a runner.
 
 ## Zone ownership and waves
@@ -170,7 +175,7 @@ T01 is complete. T01R is terminal failed evidence, not a success dependency; T01
 - Store/version seam: `detectStoreVersion(...)`, `openStore(...)`.
 - Domain seam: `validateDraft(draft, state)`, `foldV2(events)`, `canonicalV2(value)`.
 - Journal seam: `initializeV2(...)`, `appendV2(...)`, `rebuildProjection(...)`.
-- CLI seam: `main(argv, io)`; helper reports version `2.0.0` while preserving the v1 command surface.
+- CLI baseline is extended only by T01S to `main(argv,{...,migrationCommandHandler?,continuityCommandHandler?,graphifyCommandHandler?})`; helper reports version `2.0.0` while preserving the v1 command surface.
 - Wave-2 module handlers are seeded in `scripts/lib/{migration,continuity,graphify}/index.mjs`; their owners replace only their own handler internals.
 - Closed artifacts: v2 event contract, v2 projection, inspect v1 envelope and init-v2 template schemas.
 - Test runner: `node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite <core|migration|continuity|graphify>`; no suite flag preserves the full v1 hardening path plus discovered suites.
@@ -185,7 +190,7 @@ T01 is complete. T01R is terminal failed evidence, not a success dependency; T01
 - Three repair cycles and a final blind review did not produce an accepted commit. The four-file dirty result is preserved for T01S to reconcile; it is not authority for downstream code.
 - D04 migration routing remains required: parser exposes only `migrationAction=start|resume|rollback`; exact marker is `.codex/project-memory/MIGRATION.v1-to-v2.json`; marker-present `validate`/`doctor` route to migration operations, marker-present `inspect` fails exit 3, and migrated-v2 full validation uses the `readV2Journal(...,{validateLegacyArchive})` callback.
 - D04 store paths: `storePaths(root)` adds `migrationMarker`, `historyV1`, `currentV1`; neither `MIGRATION.json` nor archive presence alone is treated as the prepared marker.
-- D05 inspect contract: `inspect-v1.schema.json` is the closed structured envelope from the spec with exact coordinator/handoff conditional branches; narrative arrays cannot substitute for typed attention/failure/feedback/evidence/drift fields. Schema owns shape/bounds, while pure `validateInspectSemantics(view)` owns dynamic handoff cross-array linkage after schema success and before emission.
+- D05 inspect contract: `inspect-v1.schema.json` is the closed structured envelope from the spec with exact coordinator/handoff conditional branches; narrative arrays cannot substitute for typed attention/failure/feedback/evidence/drift fields. Schema owns shape/bounds; final D08 assigns every remaining stable-ID, linkage, evidence, typed-branch and receipt-commit relation to the single pure `validateInspectSemantics(value)` seam after canonical schema success and before emission/acceptance.
 - D05 history routing: v2 `history --subject` calls `handleInspectCommand({...context,operation:"history"},[])`; plain v2 history remains core and every valid v1 command remains on `legacy-v1` dispatch.
 - D06 Graphify routing: core parses repo-relative `--graph`, integer `--timeout-ms` (1000–30000, default 10000) and one required query delimiter `--`; only post-delimiter tokens become `options.passthrough` and unknown pre-delimiter flags still fail closed. Injectable `graphifyCommandHandler` proves this dispatch without crossing into T04; production default is `handleGraphifyCommand`, whose future runner remains T04-owned.
 - Final review additionally found D07–D11, outside T01R's authority: direct append barrier, semantic inspect, v1 dual surface, canonical receipt and robustness closure. T01S owns the complete correction.
