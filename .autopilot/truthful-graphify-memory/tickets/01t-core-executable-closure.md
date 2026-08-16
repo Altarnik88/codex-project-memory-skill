@@ -3,19 +3,31 @@
 **Требования:** R02, R03, R04, R05, R07, R08, R09, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D04, D05, D06, D07, D08, D09, D10, D11, D13
 **Blocked by:** 01, 01U
 **Supersedes:** 01R, 01S (both terminal failed evidence; neither is a success dependency)
+**Superseded by:** 01V
 **Волна:** 5
-**Status:** pending
+**Status:** failed
 **Started history:** entered `in-progress` at `2026-08-16T18:23:55+03:00`; exact ten-path WIP preserved
-**Last outcome:** `blocked` / hard-stop before acceptance or implementation commit; D14 moved the single out-of-zone fixture to prerequisite 01U
+**Finished:** `2026-08-16T23:31:48+03:00`
+**Last outcome:** `failed` after 2 repairs; final fresh contract/schema review returned `NEEDS REPAIR`; no implementation commit
 **Зона:** `.codex/skills/project-memory/scripts/lib/core/cli.mjs` · `.codex/skills/project-memory/scripts/lib/core/store.mjs` · `.codex/skills/project-memory/scripts/lib/core/journal-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/domain-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/legacy-v1.mjs` · `.codex/skills/project-memory/references/v2-contract.schema.json` · `.codex/skills/project-memory/references/projection-v2.schema.json` · `.codex/skills/project-memory/references/inspect-v1.schema.json` · `.codex/skills/project-memory/scripts/tests/core/integration-seams.test.mjs` · `.codex/skills/project-memory/scripts/tests/core/truth-closure.test.mjs`
 
 ## Почему это новый таск
 
 T01R завершился failed после 3 repair cycles и final blind review; accepted implementation commit отсутствует. T01S завершился failed после 2 repairs, 1 fresh changed-approach retry и 3 fresh blind review passes; implementation commit также отсутствует. Его final blocker groups сохраняются дословно: `public fileSystem authority`, `validator false/non-success`, `temp rename identity`, `v1 schema compatibility/canonical text`, `task verification recompute`, `goal/failure/handoff ownership`, `manual contradiction lifecycle`.
 
-Первый запуск T01T начался в `2026-08-16T18:23:55+03:00` и hard-stopped без acceptance/commit, когда exhaustive `all-event-paths.test.mjs` потребовал выровнять task-failure `approachId`/`hypothesisId` с exact attempt вне этой десятипутевой зоны. D14 передаёт ровно этот fixture pending prerequisite T01U. T01T возвращён в pending, сохраняет started/WIP history и не может возобновиться до accepted T01U; ни hard-stop, ни будущий T01U PASS не принимают строку matrix.
+Первый запуск T01T начался в `2026-08-16T18:23:55+03:00` и hard-stopped без acceptance/commit, когда exhaustive `all-event-paths.test.mjs` потребовал выровнять task-failure `approachId`/`hypothesisId` с exact attempt вне этой десятипутевой зоны. D14 передал ровно этот fixture T01U. T01U позднее был принят отдельным test-only commit `230646bfddcfb706527710883a0478228bce4ffa`; это позволило T01T возобновиться, но не приняло ни одну строку matrix.
 
-Это не третий point repair. D13 меняет единицу приёмки: один исполнитель в fresh context обязан reconciliate preserved ten-path WIP и закрыть одну executable core matrix, связывающую direct append validation, replay, bounded projection data semantics, inspect schema/semantic + injected-routing fixtures, v1 additive compatibility и frozen I/O access/side-effect contracts. Ни один row, focused PASS или локальная правка не принимается отдельно. Live freshness и actual `inspect/history` rendering/observations остаются T03 acceptance. T01R/T01S files и state остаются неизменяемой историей; WIP не reset/delete/restore и не объявляется implementation evidence.
+Это не третий point repair. D13 изменил единицу приёмки: один исполнитель в fresh context должен был reconciliate preserved ten-path WIP и закрыть одну executable core matrix, связывающую direct append validation, replay, bounded projection data semantics, inspect schema/semantic + injected-routing fixtures, v1 additive compatibility и frozen I/O access/side-effect contracts. Ни один row, focused PASS или локальная правка не принимались отдельно. T01T эту приёмку не прошёл; exact ten-path WIP без commit переходит T01V. Live freshness и actual `inspect/history` rendering/observations остаются T03 acceptance.
+
+## Terminal outcome — exact evidence
+
+- Repair budget исчерпан: `repairs=2`, `implementationAccepted=false`, `implementationCommit=null`.
+- Первый из двух обязательных final fresh blind reviews, contract/schema, вернул `NEEDS REPAIR`: `core/cli.mjs` inspection top-level `main` option bag проверяет keys/descriptors, но не типы уже present `clock`/`git` values.
+- Reproduction в fresh synthetic Git repository: valid v2 init input + valid callable clock + own data `git: 0` завершились exit `0` и создали store. Это нарушило fail-closed/zero-effect contract.
+- Truth-closure exported `run()` прошёл exit `0`, но не содержал этот regression и потому является недостаточным historical evidence, не acceptance.
+- Второй final fresh adversarial/access review не запускался: первый review уже заблокировал acceptance.
+- Broad final gates и atomic implementation commit после clean reviews не выполнялись; ни одна строка M01–M12 не получает accepted status из executor report или focused PASS.
+- Successor T01V владеет всем тем же exact ten-path uncommitted candidate и добавляет только D15 top-level clock/git value-type closure с zero-effect regression.
 
 ## Что должно заработать
 
@@ -104,7 +116,7 @@ Every row is mandatory. Each row has at least one accepting fixture, one rejecti
 - `legacy-v1` additive definitions are separate bounded permissive refs matching the historically valid v1 data alphabet/shape. They do not `$ref` v2 `CanonicalText`/typed entity definitions and do not pass through `validateInspectSemantics`.
 - Permissive means compatibility-only, not unbounded: size, array, object closure and the existing v1 safety/non-echo constraints remain.
 
-## Testing rules
+## Historical testing contract and terminal result
 
 Reconcile preserved WIP only inside the ten exact paths; do not reset, restore, delete or import it as authority. Accepted T01U is a prerequisite baseline only: do not edit its `all-event-paths.test.mjs` path or claim its PASS as an M01–M12 verdict. Add/modify tests only in the two owned core files. Use public CLI subprocesses, direct public exports, real synthetic temp Git repositories, exact tree byte+identity snapshots, controlled helper processes for path/temp substitution and three command-handler fakes. No public filesystem injection, real runtime store, Graphify binary, network, secrets or consumer data.
 
@@ -119,7 +131,7 @@ npm run check
 npm run audit:dev
 ```
 
-Before any T01T implementation commit, every T01T-focused check, both exported `run()` checks, the core suite, the default runner and `npm run audit:dev` must be green. `npm run check` must also always be executed and its exact result reported. If its only failure is the exact unchanged known T05-owned package-validator/allowlist gap, that result remains red and explicitly recorded, but by itself neither blocks the T01T commit nor becomes a green claim; T01T does not edit an eleventh path to repair it. Any additional or different `npm run check` failure blocks T01T. Do not inherit PASS from historical T01S output. Run each unchanged broad command once only after matrix-focused acceptance changed the candidate. Review returns matrix row IDs, not prose-only findings. Any unresolved matrix row means `FAILED`; do not shrink scope or start T02/T03/T04.
+This was the required T01T gate contract. It was not reached after clean reviews: contract/schema review failed first, adversarial/access review was not run, and no commit was created. The truth exported run PASS remains recorded only as insufficient historical evidence. T01V inherits the same exact command/gate contract plus D15.
 
 ## Non-goals
 
@@ -131,11 +143,11 @@ Before any T01T implementation commit, every T01T-focused check, both exported `
 
 ## Security и WIP boundaries
 
-Never read/write a real `.codex/project-memory/` store. Do not touch the pre-existing `AGENTS.md` change. Exact ten-path ownership only; D14/T01U already owns the prerequisite all-event fixture, and any other eleventh implementation path is `BLOCKED` and requires another replan. Preserve failed T01R/T01S evidence, the T01T hard-stop/WIP history and all unrelated WIP; no reset, restore, delete, broad stage, amend, rebase or push. Errors remain generic and never echo rejected path/token/payload. No implementation commit exists until T01U is accepted, both fresh T01T reviews are clean and the full matrix/check contract is actually green.
+Never read/write a real `.codex/project-memory/` store. Do not touch the pre-existing `AGENTS.md` change. Exact ten-path ownership only; D14/T01U owns the accepted prerequisite all-event fixture. Preserve failed T01R/T01S/T01T evidence and all unrelated WIP; no reset, restore, delete, broad stage, amend, rebase or push. T01T has no implementation commit.
 
-## Expected commit scope
+## Commit outcome
 
-One fresh atomic implementation commit only after full matrix acceptance; all T01T-focused/exported-run/core/default/audit checks are green; and `npm run check` has executed and been reported: `Close Project Memory executable truth matrix`. The sole non-blocking exception is the exact unchanged known T05-owned package-validator/allowlist failure from `npm run check`: it stays explicitly red, is never reported as green, and remains for T05. Any additional/different `npm run check` failure or any failure in the required green checks blocks the commit. The commit contains exactly the ten owned paths, does not amend T01, and does not create commits for failed T01R/T01S. Planning edits are a separate logical change owned by the coordinator; no push.
+No T01T implementation commit exists. The uncommitted exact ten-path candidate, required reviews and gates transfer intact to T01V; this ticket remains terminal failed evidence and is not a success dependency.
 
 ## Contract return
 

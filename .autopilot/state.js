@@ -9,20 +9,20 @@ window.STATE =
   "briefFile": "2026-08-15-brief.md",
   "memoryFile": "AGENTS.md",
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-16T20:50:32+03:00",
+  "updatedAt": "2026-08-16T23:31:48+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
     { "id": "manifest",  "status": "done", "startedAt": "2026-08-15T21:30:17+03:00", "finishedAt": "2026-08-15T21:31:08+03:00" },
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
-    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "9 записей, 7 волн; T01U wave-4 fixture prerequisite, T01T requeued wave 5, downstream waves 6/7" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "2 из 9 приняты; T01T resumed, M12 pending" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01U committed clean; T01T matrix review and M12 pending" },
+    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "10 записей, 8 волн; T01T failed after 2 repairs, T01V wave 6 final acceptance owner, downstream waves 7/8" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "2 из 10 приняты; T01V in progress over exact ten-path uncommitted candidate" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01T contract review failed; T01V implementation and two new blind reviews remain" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 32, "done": 6, "inTicket": 26, "inSpec": 0,
+    "total": 33, "done": 6, "inTicket": 27, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -165,7 +165,7 @@ window.STATE =
       "title": "Exhaustive all-event task-failure lineage fixture",
       "requirements": ["R13", "R18i", "D13", "D14"],
       "blockedBy": ["01"],
-      "unblocks": ["01T"],
+      "unblocks": ["01T", "01V"],
       "wave": 4,
       "zone": [".codex/skills/project-memory/scripts/tests/core/all-event-paths.test.mjs"],
       "status": "done",
@@ -296,50 +296,201 @@ window.STATE =
       "id": "01T",
       "title": "Closed executable core truth matrix после failed T01R/T01S",
       "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D13"],
-      "blockedBy": ["01"],
+      "blockedBy": ["01", "01U"],
       "supersedes": ["01R", "01S"],
+      "supersededBy": ["01V"],
       "wave": 5,
       "zone": ["scripts/lib/core/cli.mjs", "scripts/lib/core/store.mjs", "scripts/lib/core/journal-v2.mjs", "scripts/lib/core/domain-v2.mjs", "scripts/lib/core/legacy-v1.mjs", "references/v2-contract.schema.json", "references/projection-v2.schema.json", "references/inspect-v1.schema.json", "scripts/tests/core/integration-seams.test.mjs", "scripts/tests/core/truth-closure.test.mjs"],
-      "status": "in-progress",
+      "status": "failed",
       "startedAt": "2026-08-16T18:23:55+03:00",
       "resumedAt": "2026-08-16T20:50:32+03:00",
-      "reviewStatus": "pending",
+      "reviewStartedAt": "2026-08-16T22:25:20+03:00",
+      "repairStartedAt": "2026-08-16T22:42:22+03:00",
+      "finishedAt": "2026-08-16T23:31:48+03:00",
+      "implementationAccepted": false,
+      "implementationCommit": null,
+      "reviewStatus": "needs-repair-terminal",
       "retries": 0,
-      "repairs": 0,
+      "repairs": 2,
       "lastOutcome": {
-        "wave": 4,
-        "status": "blocked",
+        "wave": 5,
+        "status": "failed",
         "implementationAccepted": false,
         "implementationCommit": null,
-        "blockerId": "D14",
-        "hardStop": "Exhaustive all-event task-failure fixture required contract-aligned approachId/hypothesisId data outside the exact ten-path T01T zone; work stopped without editing an eleventh path",
-        "resolution": "T01U separately owns exactly .codex/skills/project-memory/scripts/tests/core/all-event-paths.test.mjs; T01T remains pending until accepted T01U"
+        "repairs": 2,
+        "finalContractReview": "NEEDS REPAIR: cli.mjs main option inspection validates keys/descriptors but not present clock/git value types",
+        "reproduction": "fresh synthetic repository valid init with valid clock and git:0 returned exit 0 and created the store",
+        "truthRun": "PASS (exit 0) but insufficient because the failing option-value regression was absent",
+        "secondReview": "NOT RUN: first contract/schema review blocked acceptance",
+        "broadFinalGates": "NOT RUN after blocking review",
+        "successor": "01V owns the whole existing exact ten-path uncommitted candidate plus only D15",
+        "priorHardStop": {
+          "blockerId": "D14",
+          "hardStop": "Exhaustive all-event task-failure fixture required contract-aligned approachId/hypothesisId data outside the exact ten-path T01T zone; work stopped without editing an eleventh path",
+          "resolution": "T01U accepted exactly .codex/skills/project-memory/scripts/tests/core/all-event-paths.test.mjs in commit 230646bfddcfb706527710883a0478228bce4ffa"
+        }
       },
       "currentWork": {
-        "status": "in-progress",
+        "status": "failed-transferred-to-01V",
         "resumedAt": "2026-08-16T20:50:32+03:00",
         "historicalStartedAtPreserved": true,
         "historicalMatrixEvidence": "M01-M11 existing T01T evidence/WIP preserved; no rows converted to acceptance by T01U",
         "preservedMatrixRows": ["M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "M11"],
         "nextWork": [
-          "resolve current store linked-worktree/admin-boundary ordering inside the T01T owned path",
-          "close M12 append/replay/schema parity",
-          "run the exact two final exported runs"
+          "T01V adds only D15 present clock/git value-type closure and zero-effect regression",
+          "T01V obtains two new fresh blind reviews over the whole ten-path candidate",
+          "T01V reruns exact truth/integration/core/default/check/audit gates before any implementation commit"
         ],
-        "M12": "pending",
+        "M12": "executor PASS report only; T01T final acceptance blocked by D15 finding",
         "acceptance": "not claimed",
         "implementationAccepted": false,
         "implementationCommit": null
       },
+      "implementationReport": {
+        "status": "FAILED_UNACCEPTED",
+        "matrix": "M01-M12 PASS executor report only; not accepted after contract review failure",
+        "targetedSecurity": "PASS (exit 0)",
+        "truthClosure": "exported run() PASS (exit 0; full matrix/45-family)",
+        "integrationSeams": "exported run() PASS (exit 0; option/race/store-link fixtures)",
+        "ownedPaths": "10 total: 8 modified + 2 untracked",
+        "noEleventhEdit": true,
+        "focusedRuns": "truth exported run PASS (exit 0) and integration exported run PASS (exit 0); truth PASS was insufficient because D15 regression was absent",
+        "repair1Evidence": "Stream A schema JSON/diff/family45 parity clean; Stream B integration PASS exit 0 and diff clean; Stream C targeted checks and B integration fixtures PASS",
+        "noCommitOrStateOutside": true,
+        "implementationAccepted": false,
+        "implementationCommit": null,
+        "repair2Findings": "6 confirmed findings were reported closed in final allowed repair cycle; fresh review then found D15",
+        "repair2Evidence": {
+          "taskReopened": "closed: exact reopen provenance plus task-bound active corrective/new-criterion feedback and evidence",
+          "optionValueTypes": "executor-reported closed, but final fresh review disproved closure with fresh init plus git:0",
+          "renameIdentity": "closed: identity rechecked after the barrier immediately before rename; mismatch prevents install",
+          "claimResolution": "closed: multi-authority resolution prevents authority downgrade or proves both authorities",
+          "storeIdentity": "closed: safe pre-open lstat type/link check plus descriptor cross-check and size classification",
+          "schemaFailureIdParity": "closed: bidirectional outcome/failureId parity is conditional and aligned in v2 and projection",
+          "diffSchemaSyntax": "PASS (diff/schema/syntax clean)",
+          "scope": "same exact 10 paths; no 11th path; no commit"
+        }
+      },
+      "freshBlindReviews": {
+        "required": 2,
+        "contractSchema": "NEEDS REPAIR: main option inspection validates keys/descriptors but not present clock/git value types; fresh init with valid clock and git:0 returned 0 and created store",
+        "adversarialAccess": "NOT RUN: contract/schema review blocked acceptance",
+        "blockers": [
+          "schema/runtime astral length parity",
+          "lone surrogate rejection in values/keys/JCS",
+          "whitelist/fail-closed public option bags",
+          "projection temp check-to-rename identity",
+          "lock/temp cleanup identity",
+          "append descriptor-bound cap/length/identity",
+          "require current attempt for task transitions",
+          "resolution-specific claim supersede/retract authority/evidence/subject/outcome"
+        ],
+        "repair1Closures": {
+          "schema/runtime astral length parity": "closed by Stream A; schema JSON/diff clean",
+          "lone surrogate rejection in values/keys/JCS": "closed by Stream A truth fixtures",
+          "whitelist/fail-closed public option bags": "closed by Streams B/C",
+          "projection temp check-to-rename identity": "closed by Stream B synchronized-race fixtures",
+          "lock/temp cleanup identity": "closed by Stream B synchronized-race fixtures",
+          "append descriptor-bound cap/length/identity": "closed by Stream B integration fixtures",
+          "require current attempt for task transitions": "closed by Stream A truth fixtures",
+          "resolution-specific claim supersede/retract authority/evidence/subject/outcome": "closed by Stream A truth fixtures"
+        },
+        "repair2Findings": [
+          "task.reopened actual terminal plus task-bound active corrective/new-criterion feedback/evidence",
+          "validate present allowed option value types clock/git before effects",
+          "identity recheck after barrier immediately before rename so mismatch prevents install",
+          "claim resolution prevents authority downgrade or proves both authorities",
+          "store lstat safe type/link before open then descriptor cross-check",
+          "schema bidirectional outcome/failureId parity in v2 and projection"
+        ],
+        "repair2Closures": {
+          "task.reopened actual terminal plus task-bound active corrective/new-criterion feedback/evidence": "closed by exact reopen provenance and task-bound feedback/evidence fixtures",
+          "validate present allowed option value types clock/git before effects": "executor-reported closed; final fresh review disproved closure and created D15",
+          "identity recheck after barrier immediately before rename so mismatch prevents install": "closed by post-barrier immediate pre-rename identity check",
+          "claim resolution prevents authority downgrade or proves both authorities": "closed by multi-authority resolution fixtures",
+          "store lstat safe type/link before open then descriptor cross-check": "closed by pre-open lstat and descriptor cross-check with size classification",
+          "schema bidirectional outcome/failureId parity in v2 and projection": "closed by conditional bidirectional schema/runtime parity"
+        },
+        "rereviewRequirement": "T01T terminal failed; T01V requires two wholly new fresh blind reviews after D15"
+      },
+      "repairSplit": {
+        "A_domainSchemasTruthTests": [
+          "scripts/lib/core/domain-v2.mjs",
+          "references/v2-contract.schema.json",
+          "references/projection-v2.schema.json",
+          "references/inspect-v1.schema.json",
+          "scripts/tests/core/truth-closure.test.mjs"
+        ],
+        "B_journalLegacyIntegrationTests": [
+          "scripts/lib/core/journal-v2.mjs",
+          "scripts/lib/core/legacy-v1.mjs",
+          "scripts/tests/core/integration-seams.test.mjs"
+        ],
+        "C_cliStoreOptions": [
+          "scripts/lib/core/cli.mjs",
+          "scripts/lib/core/store.mjs"
+        ],
+        "scope": "exact existing 10 T01T paths only; no 11th path",
+        "repair2": {
+          "A_domainSchemasTruth": [
+            "scripts/lib/core/domain-v2.mjs",
+            "references/v2-contract.schema.json",
+            "references/projection-v2.schema.json",
+            "references/inspect-v1.schema.json",
+            "scripts/tests/core/truth-closure.test.mjs"
+          ],
+          "B_journalLegacyIntegration": [
+            "scripts/lib/core/journal-v2.mjs",
+            "scripts/lib/core/legacy-v1.mjs",
+            "scripts/tests/core/integration-seams.test.mjs"
+          ],
+          "C_store": ["scripts/lib/core/store.mjs"],
+          "cliPreserved": ["scripts/lib/core/cli.mjs"],
+          "scope": "same exact 10 paths; no 11th path"
+        }
+      },
       "acceptance": "D13 closed executable core matrix M01–M12; no point-repair acceptance; live freshness and actual inspect/history remain T03",
-      "concerns": ["Preserved ten-path WIP is input only; no T01R/T01S implementation commit or broad post-review PASS exists", "startedAt records the first T01T launch; pending is a truthful post-hard-stop requeue, not a claim that work never began or was accepted"]
+      "concerns": ["Preserved ten-path WIP is input only; no T01R/T01S/T01T implementation commit exists", "startedAt records the first T01T launch; terminal failure preserves both the earlier D14 hard-stop and later D15 review finding"]
+    },
+    {
+      "id": "01V",
+      "title": "Final v2 core acceptance after failed T01T",
+      "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D13", "D15"],
+      "blockedBy": ["01", "01U"],
+      "supersedes": ["01T"],
+      "wave": 6,
+      "zone": ["scripts/lib/core/cli.mjs", "scripts/lib/core/store.mjs", "scripts/lib/core/journal-v2.mjs", "scripts/lib/core/domain-v2.mjs", "scripts/lib/core/legacy-v1.mjs", "references/v2-contract.schema.json", "references/projection-v2.schema.json", "references/inspect-v1.schema.json", "scripts/tests/core/integration-seams.test.mjs", "scripts/tests/core/truth-closure.test.mjs"],
+      "status": "in-progress",
+      "startedAt": "2026-08-16T23:31:48+03:00",
+      "retries": 0,
+      "repairs": 0,
+      "implementationAccepted": false,
+      "implementationCommit": null,
+      "inheritedCandidate": {
+        "owner": "01V",
+        "paths": 10,
+        "source": "whole existing uncommitted T01T candidate; no subset accepted or committed",
+        "matrix": "D13 M01-M12 remains one indivisible acceptance unit",
+        "onlyNewImplementationCriterion": "D15 top-level main clock/git value-type validation before route effects while preserving accessor laziness and unselected dependencies"
+      },
+      "acceptance": {
+        "d15Regression": "fresh synthetic repo valid init plus valid callable clock plus own data git:0 must fail generic exit 3 with no store/lock/temp/success output and must be mutation-sensitive",
+        "laziness": "own data values validate without invoking user code; unselected accessors remain unread; selected accessor result validates before output/dispatch/mutation",
+        "matrix": "all M01-M12 accepting/rejecting fixtures and exact observations pass together",
+        "reviews": ["new fresh blind contract/schema/D15", "new fresh blind adversarial access/identity/zero-effects"],
+        "focused": ["truth-closure.test.mjs exported run()", "integration-seams.test.mjs exported run()"],
+        "gates": ["core suite", "default runner", "npm run check exact result", "npm run audit:dev"],
+        "commit": "one atomic exact ten-path implementation commit only after acceptance"
+      },
+      "nextStep": "implement only D15 and its zero-effect regression inside the exact ten paths, then run two new reviews and the frozen final gates",
+      "concerns": ["No T01V completion, review, gate or commit claim exists", "T01U is accepted prerequisite evidence only; all-event-paths.test.mjs is outside T01V ownership"]
     },
     {
       "id": "02",
       "title": "Миграция v1→v2 и prepared-state recovery",
       "requirements": ["R02", "R10", "R13", "R17i", "R18i", "D04", "D07", "D09"],
-      "blockedBy": ["01T"],
-      "wave": 6,
+      "blockedBy": ["01V"],
+      "wave": 7,
       "zone": ["scripts/lib/migration/", "scripts/tests/migration/"],
       "status": "pending",
       "retries": 0,
@@ -358,8 +509,8 @@ window.STATE =
       "id": "03",
       "title": "Новый чат: freshness, inspect и handoff",
       "requirements": ["R03", "R04", "R05", "R07", "R08", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D05", "D08", "D09", "D10", "D11"],
-      "blockedBy": ["01T"],
-      "wave": 6,
+      "blockedBy": ["01V"],
+      "wave": 7,
       "zone": ["scripts/lib/continuity/", "scripts/tests/continuity/"],
       "status": "pending",
       "retries": 0,
@@ -378,8 +529,8 @@ window.STATE =
       "id": "04",
       "title": "Безопасные Graphify observation и query",
       "requirements": ["R09", "R13", "R17i", "R18i", "D06", "D10", "D11"],
-      "blockedBy": ["01T"],
-      "wave": 6,
+      "blockedBy": ["01V"],
+      "wave": 7,
       "zone": ["scripts/lib/graphify/", "scripts/tests/graphify/"],
       "status": "pending",
       "retries": 0,
@@ -399,7 +550,7 @@ window.STATE =
       "title": "Обоснование, контракт Skill/пакета и полная проверка",
       "requirements": ["R01", "R02", "R03", "R09", "R10", "R11", "R13", "R14", "R17i", "R18i", "D07", "D08", "D09", "D10", "D11"],
       "blockedBy": ["02", "03", "04"],
-      "wave": 7,
+      "wave": 8,
       "zone": ["SKILL.md", "references docs", "README.md", "SECURITY.md", "examples/", "package contract"],
       "status": "pending",
       "retries": 0,
@@ -425,6 +576,12 @@ window.STATE =
       "reason": "T01T hard-stopped before acceptance because D13 depended on contract-aligned exhaustive all-event failure lineage outside its exact ten-path zone; D14 assigns that one-file test-only prerequisite to T01U without weakening T01T ownership",
       "from": { "ticketRecords": 8, "waves": 6 },
       "to": { "ticketRecords": 9, "waves": 7 }
+    },
+    {
+      "at": "2026-08-16T23:31:48+03:00",
+      "reason": "T01T exhausted two repairs and failed final fresh contract review because main accepted present invalid clock/git values; T01V inherits the whole exact ten-path uncommitted candidate and adds only D15 before downstream restart",
+      "from": { "ticketRecords": 9, "waves": 7 },
+      "to": { "ticketRecords": 10, "waves": 8 }
     }
   ],
   "tests": { "passed": 21, "failed": 0 },

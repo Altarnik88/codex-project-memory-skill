@@ -1,14 +1,14 @@
 # 04 — Bounded Graphify observation and orientation query
 
 **Требования:** R09, R13, R17i, R18i, D06, D10, D11
-**Blocked by:** 01T (и тем самым accepted 01; failed 01R/01S не являются dependency)
-**Волна:** 6
+**Blocked by:** 01V (и тем самым accepted 01/01U; failed 01R/01S/01T не являются dependency)
+**Волна:** 7
 **Status:** pending
 **Зона:** `.codex/skills/project-memory/scripts/lib/graphify/` · `.codex/skills/project-memory/scripts/tests/graphify/`
 
 ## Retry contract и точные seams
 
-Это новый запуск с нуля после reviewed T01T, а не продолжение заблокированной wave-2 попытки или failed T01R/T01S. Исполнитель сначала проверяет current accepted T01+T01T baseline и использует D06/D08/D10–D11/D13: production default `handleGraphifyCommand(context,[subcommand])`; `context.options.graph`; integer `context.options.timeoutMs` 1000–30000 с default 10000; ordered `context.options.passthrough` только после обязательного single `--` у query; canonical `GraphifyReceiptV1`. T04 сначала валидирует receipt единственной schema, затем до acceptance/emission обязан вызвать shared pure `domain-v2.validateInspectSemantics(receipt)`; local receipt semantic substitute запрещён. Core сохраняет unknown/duplicate/pre-delimiter flags fail-closed и T01T обязан доказать exact parsed dispatch через fake command handler без filesystem/runner и без dependency на seeded stub output. T04 alone owns the injectable `GraphifyRunner` behind the default handler and may now forward opaque leading-dash graph data to it; runner никогда не попадает в core `main()` или handler context. Запрещены повторный argv parser, permissive unknown-flag fallback, shell string reconstruction или обход delimiter. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+Это новый запуск с нуля после reviewed T01V, а не продолжение заблокированной wave-2 попытки или failed T01R/T01S/T01T. Исполнитель сначала проверяет current accepted T01+T01U+T01V baseline и использует D06/D08/D10–D11/D13: production default `handleGraphifyCommand(context,[subcommand])`; `context.options.graph`; integer `context.options.timeoutMs` 1000–30000 с default 10000; ordered `context.options.passthrough` только после обязательного single `--` у query; canonical `GraphifyReceiptV1`. T04 сначала валидирует receipt единственной schema, затем до acceptance/emission обязан вызвать shared pure `domain-v2.validateInspectSemantics(receipt)`; local receipt semantic substitute запрещён. Core сохраняет unknown/duplicate/pre-delimiter flags fail-closed и T01V обязан доказать exact parsed dispatch через fake command handler без filesystem/runner и без dependency на seeded stub output. T04 alone owns the injectable `GraphifyRunner` behind the default handler and may now forward opaque leading-dash graph data to it; runner никогда не попадает в core `main()` или handler context. Запрещены повторный argv parser, permissive unknown-flag fallback, shell string reconstruction или обход delimiter. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
 
 ## Что должно заработать
 
@@ -32,7 +32,7 @@ Project Memory работает без Graphify, а по явной команд
 - [ ] Detection uses only `graphify --version`; no Python imports or `.graphify_python/.graphify_root/.graphify_version` trust.
 - [ ] Default/custom graph path is repo-relative, contained, regular and non-reparse; outside/unsafe paths fail without payload read.
 - [ ] Observation streams raw SHA-256 under 64 MiB cap and tolerantly probes only top-level `built_at_commit`, `nodes`, `links|edges`; graph payload is never persisted.
-- [ ] Receipt validates the single T01T `$defs/GraphifyReceiptV1`, then passes unchanged through shared `validateInspectSemantics(receipt)` before acceptance/emission; all Git IDs are lowercase hex exactly 40 or 64 chars, and matching equal-width `built_at_commit===repositoryHead` yields at most `commit_aligned_only`, while unequal/short/long/non-hex/mixed-case IDs fail closed and dirty/semantic/corpus uncertainty remains explicit.
+- [ ] Receipt validates the single T01V `$defs/GraphifyReceiptV1`, then passes unchanged through shared `validateInspectSemantics(receipt)` before acceptance/emission; all Git IDs are lowercase hex exactly 40 or 64 chars, and matching equal-width `built_at_commit===repositoryHead` yields at most `commit_aligned_only`, while unequal/short/long/non-hex/mixed-case IDs fail closed and dirty/semantic/corpus uncertainty remains explicit.
 - [ ] `not_present` may carry independently detected Graphify version, repository HEAD and workspaceDirty, while graph-derived byte/hash/built commit fields are absent; unknown fields/states fail closed.
 - [ ] Missing fields, legacy edges, unknown version, malformed/oversized graph and CLI failure degrade to explicit state/exit 4 without blocking core commands.
 - [ ] Query allowlists only `query|path|explain`, max 20 bounded args, timeout 1–30 s, 64 KiB stdout/stderr caps, no shell.
@@ -44,7 +44,7 @@ Project Memory работает без Graphify, а по явной команд
 
 ## Testing rules
 
-Use only the T04-owned injectable `GraphifyRunner` behind default `handleGraphifyCommand`, the reviewed T01T D06/D08/D10–D11/D13 parsed context/receipt and synthetic bounded graph files; never pass a runner/filesystem through core `main()`/context or reinterpret its fake-handler dispatch test. No Graphify install, subprocess to a real binary, provider credential or network. Assert default-handler-to-runner exact argv/env/timeout without reparsing CLI, and spy on the order canonical schema -> shared `validateInspectSemantics(receipt)` -> acceptance/emission with no local validator. Cover 40/64 Git ID boundaries and aligned exact equality. Run `--suite graphify`, then `npm run check` and `npm run audit:dev`. Do not edit core/schema/aggregator/continuity/migration; missing seam = `BLOCKED`, never a local parser/semantic workaround.
+Use only the T04-owned injectable `GraphifyRunner` behind default `handleGraphifyCommand`, the reviewed T01V D06/D08/D10–D11/D13 parsed context/receipt and synthetic bounded graph files; never pass a runner/filesystem through core `main()`/context or reinterpret its fake-handler dispatch test. No Graphify install, subprocess to a real binary, provider credential or network. Assert default-handler-to-runner exact argv/env/timeout without reparsing CLI, and spy on the order canonical schema -> shared `validateInspectSemantics(receipt)` -> acceptance/emission with no local validator. Cover 40/64 Git ID boundaries and aligned exact equality. Run `--suite graphify`, then `npm run check` and `npm run audit:dev`. Do not edit core/schema/aggregator/continuity/migration; missing seam = `BLOCKED`, never a local parser/semantic workaround.
 
 ## Non-goals
 
@@ -55,7 +55,7 @@ Use only the T04-owned injectable `GraphifyRunner` behind default `handleGraphif
 
 ## Security и WIP boundaries
 
-Treat graph/query text as untrusted data. Never echo credentials or persist absolute interpreter/root paths, node/edge payloads, logs or provider env. Write only Graphify module/tests. No dependency install, state/manifest/research edits, unrelated staging or push. Missing/mismatched T01T D06/D10–D11/D13 seam = `BLOCKED`; no workaround.
+Treat graph/query text as untrusted data. Never echo credentials or persist absolute interpreter/root paths, node/edge payloads, logs or provider env. Write only Graphify module/tests. No dependency install, state/manifest/research edits, unrelated staging or push. Missing/mismatched T01V D06/D10–D11/D13 seam = `BLOCKED`; no workaround.
 
 ## Expected commit scope
 
@@ -71,5 +71,5 @@ QUERY: <allowlist/env/timeout/cap/disclosure verdict>
 NO-AUTHORITY: <no payload persistence/source revalidation boundary>
 TESTS: <graphify, npm check, audit verdicts>
 FILES: <only graphify zone>
-BLOCKERS/CONCERNS: <none or exact missing T01T Graphify seam/dirty-zone overlap>
+BLOCKERS/CONCERNS: <none or exact missing T01V Graphify seam/dirty-zone overlap>
 ```

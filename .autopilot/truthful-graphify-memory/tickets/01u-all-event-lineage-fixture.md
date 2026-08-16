@@ -2,9 +2,12 @@
 
 **Требования:** R13, R18i, D13, D14
 **Blocked by:** 01
-**Unblocks:** 01T
+**Unblocked:** 01T (later terminal failed)
+**Accepted dependency for:** 01V
 **Волна:** 4
-**Status:** pending
+**Status:** done
+**Finished:** `2026-08-16T20:50:32+03:00`
+**Commit:** `230646bfddcfb706527710883a0478228bce4ffa`
 **Зона:** `.codex/skills/project-memory/scripts/tests/core/all-event-paths.test.mjs`
 
 ## Почему это отдельный prerequisite
@@ -23,13 +26,13 @@ T01U исправляет только данные exhaustive fixture. Он н�
 
 ## Acceptance criteria
 
-- [ ] Для каждого task failure fixture assertion доказывает, что failure `attemptId`, `approachId` и `hypothesisId` разрешаются к одной exact attempt и совпадают с её task/owner lineage; deliberate cross-attempt mismatch отклоняется fixture oracle.
-- [ ] Все event families, которые exhaustive fixture покрывал до T01U, по-прежнему присутствуют и выполняют их существующие accepting paths; coverage/parity assertion не удалён, не ослаблен и новый event type не введён.
-- [ ] Module сохраняет публичный exported `run()`; exact focused invocation завершается успешно и существующие core suite/default runner остаются baseline-compatible без изменения их кода.
-- [ ] Exact diff содержит только `.codex/skills/project-memory/scripts/tests/core/all-event-paths.test.mjs`; production, schemas, helpers, aggregator и десять T01T paths byte-unchanged относительно входа T01U.
-- [ ] Fresh review подтверждает data-only correction и отсутствие T01T acceptance claim. T01T остаётся pending до собственной полной M01–M12 matrix, reviews и checks.
+- [x] Для каждого task failure fixture assertion доказывает, что failure `attemptId`, `approachId` и `hypothesisId` разрешаются к одной exact attempt и совпадают с её task/owner lineage; deliberate cross-attempt mismatch отклоняется real `foldV2` oracle.
+- [x] Все 45 event families по-прежнему присутствуют и выполняют существующие accepting paths; exact parity/positive assertions не удалены, не ослаблены и новый event type не введён.
+- [x] Module сохраняет публичный exported `run()`; exact focused invocation, core suite и default runner прошли без изменения runner code.
+- [x] Exact committed diff содержит только `.codex/skills/project-memory/scripts/tests/core/all-event-paths.test.mjs`; production, schemas, helpers, aggregator и десять T01T paths не вошли в commit.
+- [x] Fresh independent rereview подтвердил data-only correction и отсутствие T01T acceptance claim. Последующий failure T01T не изменяет принятую узкую D14 fixture evidence.
 
-## Проверка будущего implementation change
+## Выполненная проверка implementation change
 
 После последней fixture-правки исполнитель запускает один раз:
 
@@ -41,7 +44,7 @@ npm run check
 npm run audit:dev
 ```
 
-Focused `run()`, core suite, default runner и `npm run audit:dev` обязаны быть green до commit. `npm run check` всегда исполняется и возвращается с exact result. Только exact unchanged известный T05-owned package-validator/allowlist failure может остаться red и сам по себе не блокирует test-only T01U commit; он никогда не называется green. Любой дополнительный или иной failure блокирует. Historical T01/T01S/T01T output не наследуется как текущий PASS.
+Результат принятого запуска: focused exported `run()` PASS exit 0; core PASS 21 files; default runner PASS; `npm run audit:dev` PASS, 0 vulnerabilities; `npm run check` red только на exact unchanged T05-owned unexpected package files и tests не достигнуты. Cumulative diff был 10 additions/5 deletions; independent rereview подтвердил exact `MemoryError` instance + exact membership в двух известных lineage messages, 45/45 parity, mutation sensitivity и sole-file scope. Этот результат не принимает T01T/T01V.
 
 ## Non-goals и boundaries
 
@@ -52,7 +55,7 @@ Focused `run()`, core suite, default runner и `npm run audit:dev` обязан�
 
 ## Expected commit scope
 
-Один fresh atomic test-fixture commit после exact diff review и требуемых checks: `Align exhaustive failure lineage fixture`. Commit содержит только owned file. Planning change отдельный; текущий ticket не утверждает, что implementation или commit уже существуют.
+Atomic test-fixture commit создан после exact diff review: `230646bfddcfb706527710883a0478228bce4ffa` (`Align exhaustive failure lineage fixture`). Commit содержит только owned file; planning changes отдельны.
 
 ## Contract return
 
