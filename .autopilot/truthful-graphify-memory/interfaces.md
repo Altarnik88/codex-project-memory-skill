@@ -66,6 +66,7 @@ core/store.mjs
 
 core/domain-v2.mjs
   validateDraft(draft,state) -> ValidDraft | throws MemoryError
+  validateInspectSemantics(view) -> view | throws MemoryError(exit 3)
   foldV2(events) -> ProjectState
   canonicalV2(value) -> string
 
@@ -78,6 +79,7 @@ core/journal-v2.mjs
 core/legacy-v1.mjs
   existing raw inspect/history surface stays byte-compatible
   readLegacyInspectInput(root) -> validated bounded legacy fields (read-only)
+  renderLegacyInspectV1(root,{clock,git}) -> schema-valid view="legacy-v1"
 
 core/cli.mjs
   main(argv,{stdin,stdout,stderr,clock?,git,graphifyRunner?}) -> Promise<number>|number
@@ -85,7 +87,7 @@ core/cli.mjs
   migration context.operation = "migrate"|"validate-marker"|"validate-v1-archive"|"doctor-marker"
   options.migrationAction = "start"|"resume"|"rollback"
   continuity linked history = handleInspectCommand({...context,operation:"history"},[])
-  v1 bare inspect/history = legacy-v1; v1 inspect --json = continuity operation "legacy-inspect"
+  v1 bare inspect/history and v1 inspect --json = legacy-v1; continuity is never called for a v1 store
   Graphify options = {graph,timeoutMs,passthrough}; passthrough begins after one required `--`
   known option values are opaque even when beginning `-`; empty values/subjects fail exit 2
 
@@ -95,6 +97,7 @@ migration/index.mjs
 continuity/index.mjs
   handleInspectCommand(context,args) -> exitCode
   createLiveContext(root,{clock,git}) -> LiveContext
+  schema-validates each v2 coordinator/handoff view, then calls validateInspectSemantics(view) before any text/JSON emission
 
 graphify/index.mjs
   handleGraphifyCommand(context,args) -> exitCode
@@ -112,7 +115,7 @@ T01S owns the one bounded schema migration required by final review:
 
 - `v2-contract.schema.json`: semantic FeedbackDef stays authoritative and the previously unreferenced legacy `GraphifyReceipt` `$def` is replaced by canonical `GraphifyReceiptV1`;
 - `projection-v2.schema.json`: handoff state/report/decision coupling is closed; no journal format migration;
-- `inspect-v1.schema.json`: three exact branches (`coordinator`, `handoff`, `legacy-v1`), goal-only failure attention, feedback/handoff coupling, full handoff detail and selected evidence locators; it `$ref`s the canonical receipt.
+- `inspect-v1.schema.json`: three exact branches (`coordinator`, `handoff`, `legacy-v1`), goal-only failure attention, feedback/handoff coupling, full handoff detail and selected evidence locator shapes; it `$ref`s the canonical receipt. Draft 2020-12 cannot prove dynamic membership across `tasks`, `criteria`, `handoffs`, `evidenceSummary` and `selectedEvidence`, so `domain-v2.validateInspectSemantics(view)` owns that post-schema linkage.
 
 The old Graphify `$def` was not referenced by an event payload or projection field, so replacing it does not rewrite an existing v2 journal. Projection/inspect artifacts are disposable and rebuild under the new contract. Wave-4 implementations may fill their own module but may not change function names, schemas, CLI routing, exit codes or aggregator. A seam defect is `BLOCKED` and a coordinator re-cut, never a cross-zone edit.
 
@@ -180,7 +183,7 @@ T01 is complete. T01R is terminal failed evidence, not a success dependency; T01
 - Three repair cycles and a final blind review did not produce an accepted commit. The four-file dirty result is preserved for T01S to reconcile; it is not authority for downstream code.
 - D04 migration routing remains required: parser exposes only `migrationAction=start|resume|rollback`; exact marker is `.codex/project-memory/MIGRATION.v1-to-v2.json`; marker-present `validate`/`doctor` route to migration operations, marker-present `inspect` fails exit 3, and migrated-v2 full validation uses the `readV2Journal(...,{validateLegacyArchive})` callback.
 - D04 store paths: `storePaths(root)` adds `migrationMarker`, `historyV1`, `currentV1`; neither `MIGRATION.json` nor archive presence alone is treated as the prepared marker.
-- D05 inspect contract: `inspect-v1.schema.json` is the closed structured envelope from the spec with exact coordinator/handoff conditional branches; narrative arrays cannot substitute for typed attention/failure/feedback/evidence/drift fields.
+- D05 inspect contract: `inspect-v1.schema.json` is the closed structured envelope from the spec with exact coordinator/handoff conditional branches; narrative arrays cannot substitute for typed attention/failure/feedback/evidence/drift fields. Schema owns shape/bounds, while pure `validateInspectSemantics(view)` owns dynamic handoff cross-array linkage after schema success and before emission.
 - D05 history routing: v2 `history --subject` calls `handleInspectCommand({...context,operation:"history"},[])`; plain v2 history remains core and every valid v1 command remains on `legacy-v1` dispatch.
 - D06 Graphify routing: core parses repo-relative `--graph`, integer `--timeout-ms` (1000–30000, default 10000) and one required query delimiter `--`; only post-delimiter tokens become `options.passthrough` and unknown pre-delimiter flags still fail closed.
 - Final review additionally found D07–D11, outside T01R's authority: direct append barrier, semantic inspect, v1 dual surface, canonical receipt and robustness closure. T01S owns the complete correction.

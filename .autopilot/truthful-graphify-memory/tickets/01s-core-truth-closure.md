@@ -43,11 +43,12 @@ Core имеет один непротиворечивый truth boundary до п
 - Feedback couples `satisfied→accept`; `rejected→reject`; `dissatisfied→keep_pending|reject`. Rejected/dissatisfied требуют минимум одно из `lessonId|nextAction|correctionPlan`; никакой renderer path не ослабляет event contract.
 - Coordinator branch использует bounded `HandoffSummary`. Handoff branch использует `HandoffDetail` со всеми полями `HandoffDef` плюс state/report/decision fields и отдельный non-empty `selectedEvidence[]` из closed `EvidenceLocator`, где `locator` обязателен.
 - `reported|accepted|rejected` требуют `reportOutcome`; `accepted|rejected` требуют decision reason и non-empty coordinator evidence. `assigned` запрещает report/decision fields; `cancelled` требует reason/evidence и допускает report outcome только после reported state.
+- Draft 2020-12 закрывает shape/cardinality, но не dynamic membership между handoff arrays. T01S добавляет exact owned `domain-v2.validateInspectSemantics(view)`: pure, deterministic, non-mutating, fixed-depth/linear over schema-bounded arrays, без rendering/I/O/store/Git/clock. После schema success он связывает единственные handoff/task, exact criterion IDs и selected evidence subjects/locators с evidence summary; mismatch даёт generic integrity exit 3 до emission.
 
-### D09 — buildable v1 continuity
+### D09 — buildable v1 compatibility
 
 - Bare v1 `inspect` и все прежде допустимые v1 `history` сохраняют byte/exit/stderr behavior через legacy dispatch.
-- Только additive v1 `inspect --json` идёт в continuity с `operation="legacy-inspect"` и получает validated data через `readLegacyInspectInput(root)`.
+- Additive v1 `inspect --json` остаётся целиком в owned `legacy-v1`: `renderLegacyInspectV1(root,{clock,git})` использует validated bounded input и возвращает schema-valid `view="legacy-v1"`; continuity handler не вызывается.
 - Его closed branch `view="legacy-v1"` содержит project identity, boundaries, legacy records, drift и blocking warnings; typed final goal/tasks/criteria/acceptance/freshness не синтезируются.
 - V1 `--subject|--handoff` отклоняются exit 2/no mutation. Typed handoff требует explicit migration и user-backed final goal.
 
@@ -73,9 +74,9 @@ Core имеет один непротиворечивый truth boundary до п
 - [ ] Goal-subject failure проходит `attention.goalFailures`; task-subject failure там отклоняется и остаётся доступен только в соответствующем task/failure view.
 - [ ] `satisfied+accept`, `rejected+reject+lesson/action/plan` и допустимый dissatisfied pair проходят; `satisfied+reject`, `rejected+accept` и rejected/dissatisfied без response field отклоняются schema и reducer.
 - [ ] Coordinator `HandoffSummary` minimum/maximum fixtures проходят; подмена его full-only assignment fields или unknown fields отклоняется.
-- [ ] Handoff view с exact full `HandoffDef`, одной linked task, linked criteria и non-empty selected evidence locators проходит; reduced summary, unrelated evidence или evidence без locator отклоняется.
+- [ ] Schema-valid handoff view с exact full `HandoffDef`, одной linked task, exact assignment/task criterion IDs и selected evidence linked by subject/summary/locator проходит `validateInspectSemantics`; crossed task/criterion IDs, duplicate/mismatched evidence, unrelated subject или missing locator отклоняются exit 3 before stdout. Direct seam tests доказывают pure deterministic input immutability и bounded traversal.
 - [ ] Reported/accepted/rejected handoffs с required outcome проходят, accepted/rejected с decision reason/evidence проходят; assigned с outcome, reported без outcome и accepted/rejected без decision data отклоняются.
-- [ ] Existing valid v1 bare inspect/history golden bytes/exits не меняются; additive `inspect --json` выдаёт schema-valid `legacy-v1`, а v1 subject/handoff flags дают exit 2/no mutation без invented final goal.
+- [ ] Existing valid v1 bare inspect/history golden bytes/exits не меняются; additive `inspect --json` выдаёт schema-valid `legacy-v1` только через owned legacy renderer и никогда не вызывает continuity, а v1 subject/handoff flags дают exit 2/no mutation без invented final goal.
 - [ ] `not_present` receipt с detected version, real HEAD и truthful dirty flag проходит без graph-derived keys; receipt с `not_present` плюс byte/hash/built commit отклоняется.
 - [ ] Present graph receipt с bounded byte size/raw hash проходит; missing required graph facts, `current_for_scope`, unknown state/field или more than 50 limitations отклоняются. Inspect and adapter validate against the same `$id/$ref`.
 - [ ] Non-empty valid subject/positionals проходят; empty or whitespace/control-only subject/required positional token дают exit 2, generic non-echo и zero writes.
@@ -92,7 +93,7 @@ Core имеет один непротиворечивый truth boundary до п
 
 ## Testing rules
 
-Reconcile the current four T01R dirty paths; do not reset them. Update only existing `integration-seams.test.mjs` and add only `truth-closure.test.mjs`. Use public CLI subprocesses plus direct exported `appendV2`, synthetic temp Git repositories, fake GraphifyRunner and snapshot-before/after tree digests. No real runtime store, Graphify binary, network or secrets. Run `node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite core`; after the last change run `npm run check` and `npm run audit:dev`. Exact diff must contain only the ten owned paths.
+Reconcile the current four T01R dirty paths; do not reset them. Update only existing `integration-seams.test.mjs` and add only `truth-closure.test.mjs`. Use public CLI subprocesses plus direct exported `appendV2`/`validateInspectSemantics`, synthetic temp Git repositories, fake GraphifyRunner and snapshot-before/after tree digests. Test the semantic seam with frozen schema-valid objects, input deep-equality before/after, boundary-size arrays and renderer/I/O/store spies that must remain untouched. No real runtime store, Graphify binary, network or secrets. Run `node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite core`; after the last change run `npm run check` and `npm run audit:dev`. Exact diff must contain only the ten owned paths.
 
 ## Non-goals
 

@@ -8,7 +8,7 @@
 
 ## Retry contract и точные seams
 
-Это новый запуск с нуля после reviewed T01S, а не продолжение заблокированной wave-2 попытки или failed T01R. Исполнитель сначала проверяет current T01+T01S baseline и использует D05/D08–D11: closed `inspect-v1.schema.json` с exact `coordinator|handoff|legacy-v1` branches, семантическими attention/feedback/handoff conditionals, full handoff detail и selected locators; v2 `history --subject` приходит через `handleInspectCommand({...context,operation:"history"},[])`; additive v1 JSON — `operation:"legacy-inspect"`, тогда как bare v1 inspect/history остаются raw legacy. Запрещены local/shadow inspect schema, direct top-level event filter, CLI/core edit или narrative fallback при schema mismatch. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+Это новый запуск с нуля после reviewed T01S, а не продолжение заблокированной wave-2 попытки или failed T01R. Исполнитель сначала проверяет current T01+T01S baseline и использует D05/D08–D11: closed `inspect-v1.schema.json`; T03 строит только v2 `coordinator|handoff` branches с semantic attention/feedback/handoff conditionals, full handoff detail и selected locators. После schema validation и до любого emission он обязан вызвать exact pure `domain-v2.validateInspectSemantics(view)`; v2 `history --subject` приходит через `handleInspectCommand({...context,operation:"history"},[])`. V1 raw inspect/history и additive v1 `inspect --json` целиком остаются в frozen T01S `legacy-v1` renderer и никогда не маршрутизируются в continuity. Запрещены local/shadow inspect schema, local semantic validator, direct top-level event filter, CLI/core edit или narrative fallback при schema/semantic mismatch. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
 
 ## Что должно заработать
 
@@ -31,9 +31,9 @@
 ## Критерии приёмки
 
 - [ ] `inspect` text sections and ordering exactly match spec; no bare done/PASS/fresh/sync/accepted claim.
-- [ ] `inspect --json` validates closed schema, emits one JSON document, stable sorting and correct coordinator view.
+- [ ] V2 `inspect --json` validates the closed schema, then passes the unchanged object through `validateInspectSemantics(view)` before emitting one JSON document with stable sorting and the correct coordinator view; semantic failure emits no partial stdout.
 - [ ] `--subject` retains store/project/warnings and returns only linked events/entities; `history --subject` includes failure, lesson, feedback and retry sequence.
-- [ ] `--handoff` emits exactly one full HandoffDef-derived detail, one linked task, linked criteria, non-empty selected evidence locators, boundaries/warnings and excludes unrelated records; reduced summary cannot substitute.
+- [ ] `--handoff` emits exactly one full HandoffDef-derived detail, one linked task, exact assignment/task criterion IDs, evidence whose subject/summary/locator linkage passes the T01S semantic seam, boundaries/warnings and no unrelated records; schema-valid crossed arrays are rejected before emission and reduced summary cannot substitute.
 - [ ] LiveContext is captured once; source LF hashes, workspace versioned fingerprint, HEAD/status drift, partial/unreadable/missing and clock skew follow exact fresh/stale/unknown rules.
 - [ ] Verification and freshness aggregate independently; historical execution remains completed when live evidence becomes stale.
 - [ ] Goal-level failure without task/attempt renders first in attention with owner/responsible boundary, root-cause state, lesson/next action and evidence IDs in text, JSON and history.
@@ -43,16 +43,17 @@
 - [ ] Unresolved automatic/manual contradictions render all claims as contested/unknown; latest timestamp or authority never silently wins.
 - [ ] Missing final goal, required stale/unknown evidence and blocking warnings remain explicit; inspect is read-only and does not rebuild projection.
 - [ ] Startup protocol fixtures demonstrate exact coordinator and subagent flows, while output states model compliance is not guaranteed.
-- [ ] V1 bare inspect/history golden behavior remains exact; additive `inspect --json` returns only schema-valid `legacy-v1`, and subject/handoff is refused until explicit migration.
+- [ ] Public v1 bare inspect/history and additive `inspect --json` remain exact frozen T01S behavior; instrumentation proves continuity handler is not invoked, `legacy-v1` is returned only by the owned legacy renderer, and subject/handoff is refused until explicit migration.
 - [ ] Canonical Graphify receipts render through the v2-contract `$ref`; `not_present` may retain installed version/HEAD/dirty facts but never graph-derived fields.
 
 ## Testing rules
 
-Use T01 core/helpers and the exact reviewed T01S D05/D08–D11 inspect/history/v1 seams; write only continuity suite files. Freeze clock/Git/source inputs for deterministic assertions; cover negative clock skew and partial fingerprint. Exercise public CLI text/JSON, not only render functions. Run `--suite continuity`, then `npm run check` and `npm run audit:dev`. Do not edit closed schemas, aggregator or core; mismatch = `BLOCKED`, never a local schema/parser workaround.
+Use T01 core/helpers and the exact reviewed T01S D05/D08–D11 inspect/history/semantic seams; write only continuity suite files. Freeze clock/Git/source inputs for deterministic assertions; cover negative clock skew and partial fingerprint. Exercise public CLI text/JSON, not only render functions, and spy that schema validation precedes `validateInspectSemantics(view)` which precedes output. Run `--suite continuity`, then `npm run check` and `npm run audit:dev`. Do not edit closed schemas, aggregator, core or legacy-v1; mismatch = `BLOCKED`, never a local schema/parser/semantic workaround.
 
 ## Non-goals
 
 - No migration/archive/marker behavior (T02).
+- No v1 raw/JSON compatibility rendering and no continuity operation for a v1 store; T01S `legacy-v1` owns that complete surface.
 - No Graphify subprocess/receipt behavior (T04); only render already-recorded schema-valid receipts.
 - No SKILL/AGENTS/README text edits (T05).
 - No automatic source repair/checkpoint, user authentication, model-compliance guarantee, embeddings or unbounded retrieval.
