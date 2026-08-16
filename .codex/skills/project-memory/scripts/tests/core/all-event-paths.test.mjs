@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { ZERO_HASH, buildEnvelope, foldV2 } from '../../lib/core/domain-v2.mjs';
+import { MemoryError, ZERO_HASH, buildEnvelope, foldV2 } from '../../lib/core/domain-v2.mjs';
 import { EXPECTED_EVENT_TYPES } from '../helpers/v2-contract-fixture.mjs';
 
 const at = '2026-08-16T01:00:00.000Z';
@@ -27,7 +27,7 @@ export async function run() {
   const goal = (goalId, isFinal = false) => ({ goalId, title: goalId, outcome: 'Exercise a real event path', isFinal, ...(isFinal ? {} : { parentGoalId: 'goal-final' }), authority: 'user', basis: 'user_stated', criterionIds: [] });
   const task = (taskId) => ({ taskId, goalId: 'goal-final', title: taskId, scope: 'all event paths', pathOwnership: [`src/${taskId}`], owner: 'actor-subagent', dependencyIds: [], criterionIds: [], userFacing: false, requiredForGoal: false });
   const attempt = (attemptId, taskId) => ({ attemptId, taskId, ordinal: 1, owner: 'actor-subagent', approachId: `approach-${attemptId.slice(8)}`, hypothesisId: `hypothesis-${attemptId.slice(8)}`, approachSummary: 'Synthetic bounded approach' });
-  const failure = (failureId, subject, terminal, attemptId) => ({ failureId, subject, ...(attemptId ? { attemptId, owner: 'actor-subagent' } : { responsibleBoundary: 'synthetic boundary' }), terminal, approachId: `approach-${failureId.slice(8)}`, hypothesisId: `hypothesis-${failureId.slice(8)}`, symptomClass: 'synthetic', observedSymptom: 'Synthetic adverse outcome', impact: 'Exercises retained adversity', unchanged: ['No external effects'], rootCause: { state: 'unknown', summary: 'Synthetic fixture cause' }, evidenceRefs: [`evidence-${failureId}`], retryCount: 0, nextAction: 'Continue through the explicit transition' });
+  const failure = (failureId, subject, terminal, attemptId) => ({ failureId, subject, ...(attemptId ? { attemptId, owner: 'actor-subagent' } : { responsibleBoundary: 'synthetic boundary' }), terminal, approachId: `approach-${(attemptId ?? failureId).slice(8)}`, hypothesisId: `hypothesis-${(attemptId ?? failureId).slice(8)}`, symptomClass: 'synthetic', observedSymptom: 'Synthetic adverse outcome', impact: 'Exercises retained adversity', unchanged: ['No external effects'], rootCause: { state: 'unknown', summary: 'Synthetic fixture cause' }, evidenceRefs: [`evidence-${failureId}`], retryCount: 0, nextAction: 'Continue through the explicit transition' });
 
   add(draft('project.initialized', { type: 'project', id: 'project-all-events' }, { project: { projectId: 'project-all-events', name: 'All events', identity: 'Every event path fixture', implementationBoundaries: ['Synthetic only'], operatingRules: ['No external effects'] }, initialization: 'new' }));
   const finalDeclared = add(draft('goal.declared', { type: 'goal', id: 'goal-final' }, { goal: goal('goal-final', true), evidenceRef: 'evidence-user-final' }));
@@ -72,7 +72,12 @@ export async function run() {
   add(draft('task.blocked', { type: 'task', id: 'task-blocked' }, { attemptId: 'attempt-blocked', failureId: 'failure-task-blocked' }));
 
   evidence('evidence-failure-task-failed', { type: 'task', id: 'task-failed' }, 'test', 'failed');
-  add(draft('failure.recorded', { type: 'task', id: 'task-failed' }, { failure: failure('failure-task-failed', { type: 'task', id: 'task-failed' }, 'failed', 'attempt-failed') }, actor('subagent')));
+  const crossAttemptFailure = buildEnvelope(draft('failure.recorded', { type: 'task', id: 'task-failed' }, { failure: failure('failure-task-failed', { type: 'task', id: 'task-failed' }, 'failed', 'attempt-blocked') }, actor('subagent')), { epochId: 'epoch-all-events-main', sequence: events.length + 1, recordedAt: at, workspaceAtRecord, previousEventHash: events.at(-1).eventHash });
+  assert.throws(
+    () => foldV2([...events, crossAttemptFailure]),
+    (error) => error instanceof MemoryError && ['task failure owner/attempt mismatch', 'task failure does not match its attempt lineage'].includes(error.message),
+  );
+  add(draft('failure.recorded', { type: 'task', id: 'task-failed' }, { failure: { ...failure('failure-task-failed', { type: 'task', id: 'task-failed' }, 'failed', 'attempt-failed'), lessonId: 'lesson-failure' } }, actor('subagent')));
   add(draft('attempt.reported', { type: 'attempt', id: 'attempt-failed' }, { attemptId: 'attempt-failed', outcome: 'failed', endedAt: at, summary: 'Synthetic failure', evidenceRefs: ['evidence-failure-task-failed'], failureId: 'failure-task-failed' }, actor('subagent')));
   const taskFailed = add(draft('task.failed', { type: 'task', id: 'task-failed' }, { attemptId: 'attempt-failed', failureId: 'failure-task-failed' }));
   add(draft('task.reopened', { type: 'task', id: 'task-failed' }, { priorEventId: taskFailed.eventId, reason: 'Exercise task reopen', evidenceRefs: ['evidence-failure-task-failed'] }));
@@ -81,7 +86,7 @@ export async function run() {
   evidence('evidence-claim', { type: 'project', id: 'project-all-events' });
   const claim = (claimId, value) => ({ claimId, subject: { type: 'project', id: 'project-all-events' }, predicate: 'project.synthetic_state', scopeKey: 'all-events', cardinality: 'one', value, basis: 'tool_observed', authority: 'tool' });
   add(draft('claim.asserted', { type: 'project', id: 'project-all-events' }, { claim: claim('claim-alpha', 'alpha'), evidenceRefs: ['evidence-claim'] }));
-  add(draft('claim.asserted', { type: 'project', id: 'project-all-events' }, { claim: claim('claim-beta', 'beta'), evidenceRefs: ['evidence-claim'] }));
+  add(draft('claim.asserted', { type: 'project', id: 'project-all-events' }, { claim: claim('claim-beta', 'alpha'), evidenceRefs: ['evidence-claim'] }));
   add(draft('claim.verified', { type: 'project', id: 'project-all-events' }, { claimId: 'claim-alpha', evidenceRefs: ['evidence-claim'] }));
   add(draft('claim.disputed', { type: 'project', id: 'project-all-events' }, { claimIds: ['claim-alpha', 'claim-beta'], reason: 'Exercise explicit dispute', evidenceRefs: ['evidence-claim'] }));
   add(draft('claim.superseded', { type: 'project', id: 'project-all-events' }, { claimId: 'claim-alpha', replacementClaimId: 'claim-beta', evidenceRefs: ['evidence-claim'] }));
@@ -114,7 +119,7 @@ export async function run() {
 
   userFeedbackEvidence('evidence-feedback-goal', { type: 'goal', id: 'goal-final' });
   add(draft('feedback.satisfied', { type: 'goal', id: 'goal-final' }, { feedback: { feedbackId: 'feedback-goal', subjectId: 'goal-final', disposition: 'satisfied', acceptanceEffect: 'accept', statement: 'Synthetic goal acceptance', evidenceRef: 'evidence-feedback-goal' } }, actor('user')));
-  add(draft('goal.achieved', { type: 'goal', id: 'goal-final' }, { criterionEvidenceRefs: ['evidence-user-final'], acceptanceFeedbackId: 'feedback-goal' }, actor('user')));
+  add(draft('goal.achieved', { type: 'goal', id: 'goal-final' }, { criterionEvidenceRefs: ['evidence-user-final'], acceptanceFeedbackId: 'feedback-goal' }));
 
   const migration = scenario('epoch-all-events-migration', observed);
   migration.add(draft('project.initialized', { type: 'project', id: 'project-migration' }, { project: { projectId: 'project-migration', name: 'Migration', identity: 'Migration event path fixture', implementationBoundaries: ['Synthetic only'], operatingRules: ['No inference'] }, initialization: 'migration' }, actor('migration')));
