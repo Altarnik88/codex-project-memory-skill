@@ -3,9 +3,11 @@
 **Требования:** R02, R03, R04, R05, R07, R08, R09, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D04, D05, D06, D07, D08, D09, D10, D11, D13, D15
 **Blocked by:** 01, 01U
 **Supersedes:** 01T (terminal failed evidence; no implementation commit)
+**Superseded by:** 01W
 **Волна:** 6
-**Status:** in-progress
+**Status:** failed
 **Started:** `2026-08-16T23:31:48+03:00`
+**Finished:** `2026-08-17T01:31:36+03:00`
 **Зона:** `.codex/skills/project-memory/scripts/lib/core/cli.mjs` · `.codex/skills/project-memory/scripts/lib/core/store.mjs` · `.codex/skills/project-memory/scripts/lib/core/journal-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/domain-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/legacy-v1.mjs` · `.codex/skills/project-memory/references/v2-contract.schema.json` · `.codex/skills/project-memory/references/projection-v2.schema.json` · `.codex/skills/project-memory/references/inspect-v1.schema.json` · `.codex/skills/project-memory/scripts/tests/core/integration-seams.test.mjs` · `.codex/skills/project-memory/scripts/tests/core/truth-closure.test.mjs`
 
 ## Почему это отдельный final-acceptance owner
@@ -13,6 +15,16 @@
 T01T исчерпал два разрешённых repair cycles и завершился `failed` без implementation commit. Его первый final fresh blind contract/schema review вернул `NEEDS REPAIR`: top-level `main` проверял own keys и descriptors option bag, но не типы уже доступных present `clock`/`git` values. В fresh synthetic repository валидный `init`, валидный `clock` и `git: 0` вернули exit `0` и создали store. Truth-closure exported `run()` прошёл, но этот PASS не покрывал найденную дыру и потому недостаточен; второй final adversarial/access review не запускался, поскольку первый review уже заблокировал acceptance.
 
 Существующий exact ten-path candidate не committed и потому целиком переходит T01V без reset, restore, delete или частичного принятия. T01V владеет всеми десятью путями, повторно принимает закрытую D13 matrix M01–M12 как одно целое и добавляет ровно одно новое implementation требование D15. Никакой другой новый runtime/schema capability, новый event family, T02–T05 behavior или одиннадцатый путь не разрешён.
+
+## Terminal outcome — repairs исчерпаны
+
+T01V завершён как `failed` после двух repair cycles и двух final fresh blind reviews. Implementation commit не создан, `implementationAccepted=false`, а весь exact ten-path uncommitted candidate сохраняется без reset/delete/частичного принятия и переходит новому владельцу T01W.
+
+- Final adversarial access/identity/zero-effects review вернул `CLEAN`; integration exported `run()` прошёл exit 0. Это отдельная review axis, не acceptance всего ticket.
+- Final contract/schema/craft review вернул `NEEDS REPAIR`. Exact truth exported `run()` завершился exit 1 на `descriptor growth over the cap did not fail closed`: fixture запускал append через unsynchronized timer после `READY`, поэтому корректный bounded read мог завершиться раньше mutation.
+- Те же review доказало вторую test-strength дыру: v2/v1 pre-rename hard-link fixtures проверяли только конечный failure/restored state. Если удалить immediate post-barrier old-CURRENT/rollback 2-link recheck, поздний rollback-link cleanup всё равно даёт тот же asserted end-state, поэтому fixtures не чувствительны к удалению защищаемой проверки.
+- Truth run остановился до оставшихся assertions; historical repair PASS, integration PASS, clean adversarial axis, D15 evidence и repair2 implementation остаются входом successor, но не принимают M01–M12/D15 и не разрешают commit.
+- Core/default/`npm run check`/audit после blocking final review не запускались и не заявляются.
 
 ## Единственное новое implementation требование — D15
 
@@ -47,7 +59,7 @@ Existing lineage oracle, projection truth axes, v1/canonical split, exactly thre
 - [ ] Exact implementation diff contains all and only the ten owned paths. No T01U fixture, implementation outside the zone, `AGENTS.md`, Autopilot planning file, runtime store or `serve.pid` enters the implementation commit.
 - [ ] One fresh atomic ten-path implementation commit exists only after all acceptance evidence: `Close final Project Memory v2 core acceptance`. Historical T01R/T01S/T01T work has no implementation commit and is never counted as accepted.
 
-## Exact final verification
+## Historical final verification contract
 
 After the last implementation change run each unchanged command once, in this order:
 
@@ -62,6 +74,8 @@ npm run audit:dev
 
 Truth, integration, core, default and audit must be green. `npm run check` must always execute and its exact result must be reported. Its only permitted non-green result is the exact unchanged known T05-owned package-validator/allowlist failure; that exception stays explicitly red, does not authorize an eleventh path and is never described as a PASS. Any additional or different failure blocks the implementation commit.
 
+Фактический terminal result: integration exported run PASS exit 0; truth exported run FAIL exit 1 на unsynchronized descriptor-growth fixture; следующие четыре gates не запускались. Поэтому planned implementation commit не создан.
+
 ## Non-goals and boundaries
 
 - No migration implementation (T02), continuity/live freshness/actual inspect-history rendering (T03), Graphify runner/observation/query (T04), or Skill/package/docs work (T05).
@@ -69,17 +83,20 @@ Truth, integration, core, default and audit must be green. `npm run check` must 
 - Never inspect or mutate the repository's real `.codex/project-memory/`; tests use synthetic temporary repositories only.
 - Preserve unrelated WIP and all failed history. No reset, restore, delete, broad stage, amend, rebase, push or publish.
 
+## Commit outcome
+
+No T01V implementation commit exists. T01W наследует только uncommitted exact ten-path candidate, положительное evidence D15/repair2 и оба final review outcomes; T01V не является success dependency.
+
 ## Contract return
 
 ```text
-STATUS: DONE | FAILED | BLOCKED
-COMMIT: <fresh sha or none>
-D15: <present clock/git value-type + accessor-laziness + zero-effect verdict>
-MATRIX: M01..M12 each PASS|FAIL with paired-fixture verdict
-REVIEWS: <fresh contract/schema/D15; fresh adversarial access/zero-effects>
-FOCUSED: <truth exported run; integration exported run>
-GATES: <core; default; npm check exact result; audit>
-FILES: <exact ten owned paths>
-T01U: <accepted prerequisite only; no edit/acceptance claim>
-BLOCKERS/CONCERNS: <none or exact unresolved contract/scope/check blocker>
+STATUS: FAILED
+COMMIT: none
+REPAIRS: 2 of 2 exhausted
+REVIEWS: contract/schema/craft NEEDS REPAIR; adversarial access/identity/zero-effects CLEAN
+FOCUSED: truth FAIL exit 1; integration PASS exit 0
+GATES: core/default/check/audit not run after blocking review
+FILES: exact ten-path uncommitted candidate preserved for T01W
+T01U: accepted prerequisite only; no edit/acceptance claim
+BLOCKERS/CONCERNS: D16 deterministic descriptor-growth and mutation-sensitive pre-rename test oracle required
 ```
