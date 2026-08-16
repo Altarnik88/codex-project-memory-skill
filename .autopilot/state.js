@@ -9,20 +9,20 @@ window.STATE =
   "briefFile": "2026-08-15-brief.md",
   "memoryFile": "AGENTS.md",
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-16T17:58:56+03:00",
+  "updatedAt": "2026-08-16T19:27:06+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
     { "id": "manifest",  "status": "done", "startedAt": "2026-08-15T21:30:17+03:00", "finishedAt": "2026-08-15T21:31:08+03:00" },
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
-    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "8 записей, 6 волн; T01R/T01S failed, T01T supersedes" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "1 из 8 принят; T01T pending, T02–T04 blocked" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01S failed после 3 fresh blind passes; T01T pending" },
+    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "9 записей, 7 волн; T01U wave-4 fixture prerequisite, T01T requeued wave 5, downstream waves 6/7" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "1 из 9 принят; T01T hard-stop/WIP preserved, pending T01U blocks its fresh continuation; T02–T04 blocked" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01T lastOutcome blocked before acceptance/commit; T01U separately owns D14 all-event fixture; failed T01R/T01S history preserved" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 31, "done": 5, "inTicket": 26, "inSpec": 0,
+    "total": 32, "done": 5, "inTicket": 27, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -161,25 +161,49 @@ window.STATE =
       "concerns": ["Original implementation launch time was not captured; recoveryReviewStartedAt/reviewStartedAt are recovery review times, not a fabricated historical launch.", "An out-of-zone all-event fixture may require contract-aligned lineage data; unresolved and not hidden."]
     },
     {
-      "id": "01T",
-      "title": "Closed executable core truth matrix после failed T01R/T01S",
-      "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D13"],
+      "id": "01U",
+      "title": "Exhaustive all-event task-failure lineage fixture",
+      "requirements": ["R13", "R18i", "D13", "D14"],
       "blockedBy": ["01"],
-      "supersedes": ["01R", "01S"],
+      "unblocks": ["01T"],
       "wave": 4,
-      "zone": ["scripts/lib/core/cli.mjs", "scripts/lib/core/store.mjs", "scripts/lib/core/journal-v2.mjs", "scripts/lib/core/domain-v2.mjs", "scripts/lib/core/legacy-v1.mjs", "references/v2-contract.schema.json", "references/projection-v2.schema.json", "references/inspect-v1.schema.json", "scripts/tests/core/integration-seams.test.mjs", "scripts/tests/core/truth-closure.test.mjs"],
+      "zone": [".codex/skills/project-memory/scripts/tests/core/all-event-paths.test.mjs"],
       "status": "pending",
       "retries": 0,
       "repairs": 0,
+      "acceptance": "D14 data-only exhaustive fixture: task failure approachId/hypothesisId match its exact attempt; all existing event families remain covered; exported focused run stays core/default baseline-compatible; no production code",
+      "concerns": ["Planned one-file prerequisite only; no implementation, commit, PASS or T01T matrix acceptance is claimed"]
+    },
+    {
+      "id": "01T",
+      "title": "Closed executable core truth matrix после failed T01R/T01S",
+      "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D13"],
+      "blockedBy": ["01", "01U"],
+      "supersedes": ["01R", "01S"],
+      "wave": 5,
+      "zone": ["scripts/lib/core/cli.mjs", "scripts/lib/core/store.mjs", "scripts/lib/core/journal-v2.mjs", "scripts/lib/core/domain-v2.mjs", "scripts/lib/core/legacy-v1.mjs", "references/v2-contract.schema.json", "references/projection-v2.schema.json", "references/inspect-v1.schema.json", "scripts/tests/core/integration-seams.test.mjs", "scripts/tests/core/truth-closure.test.mjs"],
+      "status": "pending",
+      "startedAt": "2026-08-16T18:23:55+03:00",
+      "retries": 0,
+      "repairs": 0,
+      "lastOutcome": {
+        "wave": 4,
+        "status": "blocked",
+        "implementationAccepted": false,
+        "implementationCommit": null,
+        "blockerId": "D14",
+        "hardStop": "Exhaustive all-event task-failure fixture required contract-aligned approachId/hypothesisId data outside the exact ten-path T01T zone; work stopped without editing an eleventh path",
+        "resolution": "T01U separately owns exactly .codex/skills/project-memory/scripts/tests/core/all-event-paths.test.mjs; T01T remains pending until accepted T01U"
+      },
       "acceptance": "D13 closed executable core matrix M01–M12; no point-repair acceptance; live freshness and actual inspect/history remain T03",
-      "concerns": ["Preserved ten-path WIP is input only; no T01R/T01S implementation commit or broad post-review PASS exists"]
+      "concerns": ["Preserved ten-path WIP is input only; no T01R/T01S implementation commit or broad post-review PASS exists", "startedAt records the first T01T launch; pending is a truthful post-hard-stop requeue, not a claim that work never began or was accepted"]
     },
     {
       "id": "02",
       "title": "Миграция v1→v2 и prepared-state recovery",
       "requirements": ["R02", "R10", "R13", "R17i", "R18i", "D04", "D07", "D09"],
       "blockedBy": ["01T"],
-      "wave": 5,
+      "wave": 6,
       "zone": ["scripts/lib/migration/", "scripts/tests/migration/"],
       "status": "pending",
       "retries": 0,
@@ -199,7 +223,7 @@ window.STATE =
       "title": "Новый чат: freshness, inspect и handoff",
       "requirements": ["R03", "R04", "R05", "R07", "R08", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D05", "D08", "D09", "D10", "D11"],
       "blockedBy": ["01T"],
-      "wave": 5,
+      "wave": 6,
       "zone": ["scripts/lib/continuity/", "scripts/tests/continuity/"],
       "status": "pending",
       "retries": 0,
@@ -219,7 +243,7 @@ window.STATE =
       "title": "Безопасные Graphify observation и query",
       "requirements": ["R09", "R13", "R17i", "R18i", "D06", "D10", "D11"],
       "blockedBy": ["01T"],
-      "wave": 5,
+      "wave": 6,
       "zone": ["scripts/lib/graphify/", "scripts/tests/graphify/"],
       "status": "pending",
       "retries": 0,
@@ -239,7 +263,7 @@ window.STATE =
       "title": "Обоснование, контракт Skill/пакета и полная проверка",
       "requirements": ["R01", "R02", "R03", "R09", "R10", "R11", "R13", "R14", "R17i", "R18i", "D07", "D08", "D09", "D10", "D11"],
       "blockedBy": ["02", "03", "04"],
-      "wave": 6,
+      "wave": 7,
       "zone": ["SKILL.md", "references docs", "README.md", "SECURITY.md", "examples/", "package contract"],
       "status": "pending",
       "retries": 0,
@@ -259,6 +283,12 @@ window.STATE =
       "reason": "T01S failed after two repairs, one retry and three fresh blind review passes; T01T replaces point repairs with the D13 closed executable core truth matrix before downstream restart",
       "from": { "ticketRecords": 7, "waves": 5 },
       "to": { "ticketRecords": 8, "waves": 6 }
+    },
+    {
+      "at": "2026-08-16T19:27:06+03:00",
+      "reason": "T01T hard-stopped before acceptance because D13 depended on contract-aligned exhaustive all-event failure lineage outside its exact ten-path zone; D14 assigns that one-file test-only prerequisite to T01U without weakening T01T ownership",
+      "from": { "ticketRecords": 8, "waves": 6 },
+      "to": { "ticketRecords": 9, "waves": 7 }
     }
   ],
   "tests": { "passed": 21, "failed": 0 },

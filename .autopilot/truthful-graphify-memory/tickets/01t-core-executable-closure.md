@@ -1,15 +1,19 @@
 # 01T — Closed executable core truth matrix after failed 01R and 01S
 
 **Требования:** R02, R03, R04, R05, R07, R08, R09, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D04, D05, D06, D07, D08, D09, D10, D11, D13
-**Blocked by:** 01
+**Blocked by:** 01, 01U
 **Supersedes:** 01R, 01S (both terminal failed evidence; neither is a success dependency)
-**Волна:** 4
+**Волна:** 5
 **Status:** pending
+**Started history:** entered `in-progress` at `2026-08-16T18:23:55+03:00`; exact ten-path WIP preserved
+**Last outcome:** `blocked` / hard-stop before acceptance or implementation commit; D14 moved the single out-of-zone fixture to prerequisite 01U
 **Зона:** `.codex/skills/project-memory/scripts/lib/core/cli.mjs` · `.codex/skills/project-memory/scripts/lib/core/store.mjs` · `.codex/skills/project-memory/scripts/lib/core/journal-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/domain-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/legacy-v1.mjs` · `.codex/skills/project-memory/references/v2-contract.schema.json` · `.codex/skills/project-memory/references/projection-v2.schema.json` · `.codex/skills/project-memory/references/inspect-v1.schema.json` · `.codex/skills/project-memory/scripts/tests/core/integration-seams.test.mjs` · `.codex/skills/project-memory/scripts/tests/core/truth-closure.test.mjs`
 
 ## Почему это новый таск
 
 T01R завершился failed после 3 repair cycles и final blind review; accepted implementation commit отсутствует. T01S завершился failed после 2 repairs, 1 fresh changed-approach retry и 3 fresh blind review passes; implementation commit также отсутствует. Его final blocker groups сохраняются дословно: `public fileSystem authority`, `validator false/non-success`, `temp rename identity`, `v1 schema compatibility/canonical text`, `task verification recompute`, `goal/failure/handoff ownership`, `manual contradiction lifecycle`.
+
+Первый запуск T01T начался в `2026-08-16T18:23:55+03:00` и hard-stopped без acceptance/commit, когда exhaustive `all-event-paths.test.mjs` потребовал выровнять task-failure `approachId`/`hypothesisId` с exact attempt вне этой десятипутевой зоны. D14 передаёт ровно этот fixture pending prerequisite T01U. T01T возвращён в pending, сохраняет started/WIP history и не может возобновиться до accepted T01U; ни hard-stop, ни будущий T01U PASS не принимают строку matrix.
 
 Это не третий point repair. D13 меняет единицу приёмки: один исполнитель в fresh context обязан reconciliate preserved ten-path WIP и закрыть одну executable core matrix, связывающую direct append validation, replay, bounded projection data semantics, inspect schema/semantic + injected-routing fixtures, v1 additive compatibility и frozen I/O access/side-effect contracts. Ни один row, focused PASS или локальная правка не принимается отдельно. Live freshness и actual `inspect/history` rendering/observations остаются T03 acceptance. T01R/T01S files и state остаются неизменяемой историей; WIP не reset/delete/restore и не объявляется implementation evidence.
 
@@ -31,7 +35,7 @@ Accepted T01 baseline остаётся runnable. Поверх него core по
 
 ## Разделы спецификации
 
-«Модель v2»; «Авторитетный schema contract»; «Полные state machines»; «Детерминированные противоречия»; «Условные инварианты переходов»; «Сущности проекции»; «CLI и поведение»; inspect schema/semantic seam; «Безопасность, privacy и authority»; «Границы модулей и швы»; «D13 — закрытая executable matrix core truth closure»; «Решения восстановления D07–D13». «Live freshness и drift» и actual «Inspect и rendering» остаются T03 acceptance inputs, не T01T implementation ownership.
+«Модель v2»; «Авторитетный schema contract»; «Полные state machines»; «Детерминированные противоречия»; «Условные инварианты переходов»; «Сущности проекции»; «CLI и поведение»; inspect schema/semantic seam; «Безопасность, privacy и authority»; «Границы модулей и швы»; «D13 — закрытая executable matrix core truth closure»; «D14 — отдельный exhaustive all-event lineage fixture»; «Решения восстановления D07–D14». «Live freshness и drift» и actual «Inspect и rendering» остаются T03 acceptance inputs, не T01T implementation ownership.
 
 ## Planned frozen seams — implementation ещё не принят
 
@@ -102,7 +106,7 @@ Every row is mandatory. Each row has at least one accepting fixture, one rejecti
 
 ## Testing rules
 
-Reconcile preserved WIP only inside the ten exact paths; do not reset, restore, delete or import it as authority. Add/modify tests only in the two owned core files. Use public CLI subprocesses, direct public exports, real synthetic temp Git repositories, exact tree byte+identity snapshots, controlled helper processes for path/temp substitution and three command-handler fakes. No public filesystem injection, real runtime store, Graphify binary, network, secrets or consumer data.
+Reconcile preserved WIP only inside the ten exact paths; do not reset, restore, delete or import it as authority. Accepted T01U is a prerequisite baseline only: do not edit its `all-event-paths.test.mjs` path or claim its PASS as an M01–M12 verdict. Add/modify tests only in the two owned core files. Use public CLI subprocesses, direct public exports, real synthetic temp Git repositories, exact tree byte+identity snapshots, controlled helper processes for path/temp substitution and three command-handler fakes. No public filesystem injection, real runtime store, Graphify binary, network, secrets or consumer data.
 
 Focused modules export `run()`; ordinary `node --test` discovery is not evidence. After the last implementation change run exactly:
 
@@ -127,7 +131,7 @@ Before any T01T implementation commit, every T01T-focused check, both exported `
 
 ## Security и WIP boundaries
 
-Never read/write a real `.codex/project-memory/` store. Do not touch the pre-existing `AGENTS.md` change. Exact ten-path ownership only; an eleventh implementation path is `BLOCKED` and requires another replan. Preserve failed T01R/T01S evidence and all unrelated WIP; no reset, restore, delete, broad stage, amend, rebase or push. Errors remain generic and never echo rejected path/token/payload. No implementation commit exists until both fresh reviews are clean and the full matrix/check contract is actually green.
+Never read/write a real `.codex/project-memory/` store. Do not touch the pre-existing `AGENTS.md` change. Exact ten-path ownership only; D14/T01U already owns the prerequisite all-event fixture, and any other eleventh implementation path is `BLOCKED` and requires another replan. Preserve failed T01R/T01S evidence, the T01T hard-stop/WIP history and all unrelated WIP; no reset, restore, delete, broad stage, amend, rebase or push. Errors remain generic and never echo rejected path/token/payload. No implementation commit exists until T01U is accepted, both fresh T01T reviews are clean and the full matrix/check contract is actually green.
 
 ## Expected commit scope
 

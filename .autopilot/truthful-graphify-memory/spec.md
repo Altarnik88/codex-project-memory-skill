@@ -612,6 +612,12 @@ Canonical validation намеренно разделена. JSON Schema выра
 
 Frozen I/O contract T01T также не является dependency-injection API. Ни `main`, ни `appendV2`, ни store/journal/legacy public exports не принимают caller-controlled filesystem object. Tests используют только реальные synthetic temp repositories, subprocess/fake downstream command handlers и externally orchestrated path/identity races; production authority остаётся у module-owned filesystem and live observation. Projection temp перед rename сверяется с identity того descriptor, на котором были write+fsync. Archive callback contract синхронный и успешен только при literal `true`; silent `undefined`, falsey value и Promise не трактуются как success.
 
+### D14 — отдельный exhaustive all-event lineage fixture
+
+Первый запуск T01T hard-stopped до acceptance: exhaustive fixture `.codex/skills/project-memory/scripts/tests/core/all-event-paths.test.mjs` требовал исправить fixture lineage за пределами exact ten-path зоны T01T. Это не разрешает расширить T01T. Pending prerequisite T01U владеет ровно этим одним test file и никаким production/schema/helper path; T01T сохраняет прежние десять путей и остаётся blocked до принятого T01U.
+
+В exhaustive fixture каждый task failure обязан ссылаться на exact attempt и повторять `approachId`/`hypothesisId` именно этой attempt; смешивание идентификаторов разных attempts запрещено даже тогда, когда отдельные события schema-valid. T01U сохраняет покрытие каждой уже существующей event family, не добавляет event type и не меняет runtime contract. Его публичный focused `run()` и существующие core/default runners обязаны оставаться baseline-compatible. Это planned test-fixture ownership и prerequisite evidence для D13, а не утверждение, что fixture уже исправлен или T01T принят.
+
 ## Критерии сборки и проверки
 
 1. Existing v1 direct tests проходят без ослабления; добавлены fixtures корректного, stale, partial, corrupt, hard-linked и linked-worktree v1 store.
@@ -627,6 +633,7 @@ Frozen I/O contract T01T также не является dependency-injection A
 11. Rationale audit проверяет mandatory comparison rows, primary-source version/date/link, explicit tradeoff и привязку каждого architecture item к requirement.
 12. Package contract обновляется согласованно: helper version 2.x, v2 schemas/templates, rationale, SKILL, README, security workflow, AGENTS example, examples, validator и tests. Обязательные финальные команды: `npm run check`, `npm run audit:dev`, затем точный diff review.
 13. Core truth-closure suite исполняет D13 matrix целиком через public CLI и direct exports: marker barrier, append/replay/bounded projection data semantics/inspect contract fixtures/v1 additive/I/O rows, persisted task verification/acceptance recomputation, coherent failure/lesson/handoff lineage, explicit manual contradiction data lifecycle и canonical schema/NFC split. Exactly three fake downstream handlers доказывают только exact routing/sentinel exits без seeded stub-message assertions; core context не содержит filesystem/runner/renderer/migration engine. Каждый matrix row имеет принимающий и отклоняющий fixture; отказ сверяет exit boundary, generic non-echo и exact side-effect contract. Live freshness и actual `inspect/history` rendering/observations проверяет T03. Отдельный focused PASS, ordinary `node --test` discovery или schema-only PASS не закрывает строку и не принимает T01T.
+14. D14 prerequisite fixture исполняется через public exported `run()`, сохраняет каждую существующую event family и для task failure связывает `approachId`/`hypothesisId` с exact linked attempt. Его accepted diff содержит только `all-event-paths.test.mjs`, не меняет production code и не считается acceptance ни одной строки T01T; после него D13 matrix всё равно проходит целиком в exact ten-path T01T zone.
 
 ### Привязка технических углублений
 
@@ -655,7 +662,7 @@ Placeholder пользовательских фактов нет: final goal к�
 2. Cross-platform последовательность нескольких rename не становится одной транзакцией; marker/resume делает промежуточное состояние однозначно диагностируемым, но не обещает all-or-nothing filesystem primitive.
 3. Schema может потребовать `actor.kind=user` и user-message evidence, но не аутентифицирует человека и не доказывает, что coordinator faithfully summarized сообщение. Так же startup protocol нельзя принудительно исполнить произвольной моделью. Это structural/audit mitigation, не identity/compliance guarantee.
 
-## Решения восстановления D07–D13
+## Решения восстановления D07–D14
 
 | ID | Авторитетное решение | Служит |
 |---|---|---|
@@ -666,6 +673,7 @@ Placeholder пользовательских фактов нет: final goal к�
 | D11 | Core имеет только три downstream command-handler injections с downstream defaults и без runner/renderer/engine context; empty/Cf/control CLI и subject+handoff conflict — usage exit 2; malformed store components — integrity exit 3/no mutation; leading-dash Graphify path остаётся opaque handler data, runner ownership начинается только в T04; все branches/categories/bounds закрыты | R09, R10, R13, R17i, R18i |
 | D12 | После трёх repair cycles T01R и final blind review его результат не принят; новый T01S выполняется в fresh context. Reviewer scope incident доказал только два read-only exit-3 generic failures, no returned data, no writes и no further store access | R13, R14, R18i |
 | D13 | Core truth closure специфицируется и принимается одной closed executable matrix через direct append validation, replay, bounded projection data semantics, inspect schema/semantic fixtures, v1 additive compatibility и frozen I/O access/side-effect contracts. Schema-expressible canonical checks и semantic-only NFC checks разделены, но только совместный PASS обязателен; live freshness и actual inspect/history observations остаются T03 | R02–R05, R07–R18i |
+| D14 | Exhaustive all-event fixture отдельно от T01T обязан выравнивать task failure `approachId`/`hypothesisId` с exact linked attempt, сохранять все существующие event families и оставаться test-only; T01U владеет единственным `all-event-paths.test.mjs`, поэтому ten-path matrix zone T01T не расширяется | R13, R18i, D13 |
 
 ## Покрытие манифеста
 
@@ -700,6 +708,6 @@ ADVERSE: goal/task failures are first-class; dislike requires lesson/action and 
 GRAPHIFY: optional bounded observe/query only; no install, refresh, graph writes or authority promotion
 SAFETY: preserve every v1 bound/file/lock/worktree guard; reject unknowns and prohibited data without echo
 MIGRATION: ordered bootstrap + bounded legacy chunks + phase marker/resume; preserve v1 bytes, infer nothing
-RECOVERY: T01R and T01S are failed evidence; T01T owns the closed executable core/schema/I-O truth matrix before fresh T02/T03/T04
+RECOVERY: T01R and T01S are failed evidence; T01U first owns one all-event lineage fixture, then T01T owns the unchanged ten-path executable core/schema/I-O truth matrix before fresh T02/T03/T04
 VERIFY: rationale + v1 regression + schemas/transitions/fold/migration/startup/freshness/security/Graphify tests
 ```

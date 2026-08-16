@@ -2,8 +2,8 @@
 
 **Требования:** R03, R04, R05, R07, R08, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D05, D08, D09, D10, D11
 **Blocked by:** 01T (и тем самым accepted 01; failed 01R/01S не являются dependency)
-**Волна:** 5
-**Status:** ready
+**Волна:** 6
+**Status:** pending
 **Зона:** `.codex/skills/project-memory/scripts/lib/continuity/` · `.codex/skills/project-memory/scripts/tests/continuity/`
 
 ## Retry contract и точные seams

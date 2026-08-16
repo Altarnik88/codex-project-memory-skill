@@ -2,8 +2,8 @@
 
 **Требования:** R01, R02, R03, R09, R10, R11, R13, R14, R17i, R18i, D07, D08, D09, D10, D11
 **Blocked by:** 02, 03, 04
-**Волна:** 6
-**Status:** ready
+**Волна:** 7
+**Status:** pending
 **Зона:** `.codex/skills/project-memory/SKILL.md` · `.codex/skills/project-memory/references/schema.md` · `.codex/skills/project-memory/references/security-workflow.md` · `.codex/skills/project-memory/references/v2-design-rationale.md` · `.codex/skills/project-memory/agents/openai.yaml` · `README.md` · `SECURITY.md` · `examples/` · `.graphifyignore` · `scripts/validate-package.mjs` · `package.json` · `package-lock.json`
 
 ## Что должно заработать

@@ -2,8 +2,8 @@
 
 **Требования:** R09, R13, R17i, R18i, D06, D10, D11
 **Blocked by:** 01T (и тем самым accepted 01; failed 01R/01S не являются dependency)
-**Волна:** 5
-**Status:** ready
+**Волна:** 6
+**Status:** pending
 **Зона:** `.codex/skills/project-memory/scripts/lib/graphify/` · `.codex/skills/project-memory/scripts/tests/graphify/`
 
 ## Retry contract и точные seams
