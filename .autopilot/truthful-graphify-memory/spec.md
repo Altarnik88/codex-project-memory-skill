@@ -350,7 +350,8 @@ Element schemas в `projection-v2.schema.json` ссылаются на canonical
 - `HandoffState = HandoffDef + {state,report?,decisionReason?,evidenceRefs[],derivedFromEventIds[]}`;
 - `LessonState`, `DecisionState` = соответствующий Def + `derivedFromEventIds[]`;
 - `ContradictionState = {contradictionId,claimKey,claimIds[2..50 unique],state:"contested"|"resolved",resolvedByEventId?,derivedFromEventIds[]}`;
-- `LegacyImport = exact migration legacy record + {freshness:"unknown",derivedFromEventIds[]}`; это единственное место, где `unknown` материализован, потому что оно является миграционной классификацией, а не live freshness evidence.
+- `MigrationReceiptState = exact migration.v1_imported payload + {freshness:"unknown",derivedFromEventIds[]}`;
+- `LegacyImport = exact migration legacy record + {freshness:"unknown",derivedFromEventIds[]}`; `ProjectState` хранит единственный receipt как `legacyImportReceipt: MigrationReceiptState|null` отдельно от bounded `legacyImports: LegacyImport[0..50]`. Это единственное место, где `unknown` материализован, потому что оно является миграционной классификацией, а не live freshness evidence.
 
 Каждая сущность хранит stable ID и `derivedFromEventIds`. Summary/compact projection никогда не становится authority. Projection можно удалить и восстановить; несовпадение с fold журнала — `stale`, не повод переписать journal в read-only команде.
 
@@ -431,6 +432,7 @@ Canonical `SKILL.md` и устанавливаемый `examples/AGENTS.snippet.
 1. полностью валидирует v1 journal, последнюю projection, file identity и отсутствие partial tail;
 2. вычисляет raw-byte SHA-256 всего v1 journal/current, final event hash и event count;
 3. строит temp v2 journal: sequence 1 `project.initialized(initialization=migration)`, sequence 2 `migration.v1_imported`, затем bounded record chunks. Это ordered bootstrap: import receipt всегда второй, chunks полностью покрывают latest v1 snapshot без превышения event bounds; folded projection использует `projectedAt=recordedAt` последнего chunk (или receipt при нуле chunks);
+   folded `legacyImportReceipt` получает единственный receipt отдельно от `legacyImports[0..50]`, поэтому valid v1 с ровно 50 records сохраняется полностью. Это не повышает global collection bound и не меняет event family, payload или epoch;
 4. создаёт и fsync-ит prepared marker `.codex/project-memory/MIGRATION.v1-to-v2.json`, затем fsync-ит directory;
 5. атомарно переименовывает неизменённые байты `HISTORY.ndjson` → `HISTORY.v1.ndjson` и `CURRENT.json` → `CURRENT.v1.json`, обновляя marker после каждого phase;
 6. атомарно устанавливает новый v2 `HISTORY.ndjson`, затем folded v2 `CURRENT.json`, выполняет full validate, помечает `complete` и только затем удаляет marker/temp;
@@ -656,6 +658,12 @@ Final T01X behavior rereview вернул `CLEAN`, truth exported `run()` зав
 
 D20 не меняет production order или public API. Deterministic append fixture создаёт exact prepared marker после второго pre-lock check и exact acquisition принадлежащего попытке Git-admin lock, но до retained in-lock marker recheck. Phase observer обязан доказать, что исполнен именно in-lock branch; rejection происходит до journal/projection write, HISTORY/CURRENT/repository bytes и identities остаются неизменными, marker retained, а lock cleanup ownership-safe. Удаление только retained recheck делает fixture red. Сначала используется существующий test barrier; новый production hook запрещён, если diagnosis не доказал его необходимость. Все D13–D19 semantics, включая state-dependent transition validation, сохраняются без weakening.
 
+### D21 — migration receipt не расходует record capacity
+
+Fresh synthetic proof обнаружил missing seam до T02 implementation: public v1 checkpoint с ровно 50 valid legacy records проходит v1 validation, но accepted v2 fold хранит обязательный `migration.v1_imported` receipt в том же `legacyImports[maxItems=50]`. Поэтому receipt + 49 records проходит, а receipt + 50 records падает с `projection collection exceeds the schema bound`; lossless migration полного valid v1 domain невозможна.
+
+T02A исправляет только disposable projection representation: top-level singleton `legacyImportReceipt = MigrationReceiptState|null` хранит receipt, а существующий `legacyImports = LegacyImport[0..50]` хранит только records. Reducer `migration.v1_imported` устанавливает singleton; `migration.v1_records_imported` по-прежнему добавляет records и отклоняет 51-ю запись. Journal event families, payloads, hashes, epoch/bootstrap order, inspect schemas и все прочие collection bounds не меняются. Existing valid journals replay без rewrite; pre-D21 `CURRENT.json` остаётся disposable/stale и обновляется только explicit authorized rebuild/migration write path. Exact implementation zone: `references/projection-v2.schema.json`, `scripts/lib/core/domain-v2.mjs`, `scripts/tests/core/migration-invariants.test.mjs`.
+
 ## Критерии сборки и проверки
 
 1. Existing v1 direct tests проходят без ослабления; добавлены fixtures корректного, stale, partial, corrupt, hard-linked и linked-worktree v1 store.
@@ -678,6 +686,7 @@ D20 не меняет production order или public API. Deterministic append f
 18. D18 direct-append initial-order fixture доказывает `arity → assertMutationAllowed(root) with zero caller-draft reads`; exact malformed-root direct append не требует zero root reads, а real-root invalid actors дают no lock/data mutation и byte/identity-equivalent canonical tree. D19 продолжает этот prefix stable snapshot/second-marker steps; удаление или перестановка initial ordering guards ломает соответствующий oracle.
 19. D19 fixtures доказывают один stable module-owned snapshot для caller draft/envelope: shape/actor/hash/full transition/reducer/persistence используют только validated snapshot. Append выполняет `arity → initial marker zero draft reads → snapshot + state-independent validation → second marker recheck → openStore/lock/stateful validation/write`, сохраняя in-lock marker recheck. Accessor-mutation, getter-created-marker, exact malformed-root, public append и hash-valid fold/replay matrices ломаются при repeated caller read, validate-then-clone/discarded validated return, missing second marker guard или caller-envelope reducer input; mutation sensitivity retained in-lock guard отдельно закрывает D20.
 20. D20 deterministic fixture создаёт prepared marker после second pre-lock check и exact acquisition owned Git-admin lock, но до retained in-lock marker recheck. Phase observer доказывает execution этого branch; append rejects до journal/projection write, HISTORY/CURRENT/repository bytes и identities неизменны, marker retained, lock cleanup ownership-safe. Удаление только retained recheck делает fixture red; existing test barrier предпочтителен, production hook требует доказанной невозможности exact fixture без него.
+21. D21 focused fixture сначала red на accepted baseline для receipt + 50 valid v1 records, затем доказывает schema-valid `legacyImportReceipt` singleton и exact 50-record `legacyImports`; 51-я record остаётся rejected, а event-family/epoch/bootstrap/hash contracts и все unrelated collection bounds остаются неизменны.
 
 ### Привязка технических углублений
 
@@ -706,7 +715,7 @@ Placeholder пользовательских фактов нет: final goal к�
 2. Cross-platform последовательность нескольких rename не становится одной транзакцией; marker/resume делает промежуточное состояние однозначно диагностируемым, но не обещает all-or-nothing filesystem primitive.
 3. Schema может потребовать `actor.kind=user` и user-message evidence, но не аутентифицирует человека и не доказывает, что coordinator faithfully summarized сообщение. Так же startup protocol нельзя принудительно исполнить произвольной моделью. Это structural/audit mitigation, не identity/compliance guarantee.
 
-## Решения восстановления D07–D20
+## Решения восстановления D07–D21
 
 | ID | Авторитетное решение | Служит |
 |---|---|---|
@@ -724,6 +733,7 @@ Placeholder пользовательских фактов нет: final goal к�
 | D18 | T01X repair1 фиксирует initial direct-append order `arity → read-only assertMutationAllowed(root) with zero caller-draft reads`; hostile-root zero-read сужен до draft, real-root zero-lock/data/tree-identity oracle остаётся обязательным, а D19 продолжает order snapshot/second-marker steps | R10, R13, R17i, R18i, D07, D13 |
 | D19 | T01X final repair2 делает caller draft/envelope non-authority до одного stable module-owned snapshot; shape/actor/hash/full transition/reducer/persistence используют только validated snapshot, а append после D18 initial marker выполняет snapshot/preflight → second marker recheck → store/lock/write с retained in-lock recheck; accessor/getter-marker/malformed-root/public-append/hash-valid fold/replay matrices обязательны | R10, R13, R14, R17i, R18i, D13, D17, D18 |
 | D20 | После failed T01X deterministic append fixture создаёт prepared marker после second pre-lock check и exact owned lock acquisition, но до retained in-lock recheck; phase observer доказывает branch, rejection предшествует journal/projection write, HISTORY/CURRENT/repository identities неизменны, marker retained, cleanup ownership-safe, удаление guard делает fixture red | R10, R13, R14, R17i, R18i, D13, D19 |
+| D21 | Projection отделяет единственный `legacyImportReceipt` от `legacyImports[0..50]`, чтобы mandatory receipt не расходовал capacity valid v1 records; journal event family/payload/epoch и global bounds не меняются, 51-я record отклоняется | R02, R10, R13, R17i, R18i |
 
 ## Покрытие манифеста
 
@@ -757,7 +767,7 @@ READ: canonical coordinator startup + bounded handoff inspect JSON with four ind
 ADVERSE: goal/task failures are first-class; dislike requires lesson/action and linked auditable retry
 GRAPHIFY: optional bounded observe/query only; no install, refresh, graph writes or authority promotion
 SAFETY: preserve every v1 bound/file/lock/worktree guard; reject unknowns and prohibited data without echo
-MIGRATION: ordered bootstrap + bounded legacy chunks + phase marker/resume; preserve v1 bytes, infer nothing
-RECOVERY: T01R/T01S/T01T/T01V/T01W/T01X are failed evidence; accepted T01U owns one all-event lineage fixture; T01Y owns the unchanged ten-path executable core/schema/I-O truth matrix plus inherited D15–D19 and only D20 mutation-sensitive retained in-lock marker oracle before fresh T02/T03/T04
+MIGRATION: ordered bootstrap + singleton receipt + 0..50 bounded legacy records + phase marker/resume; preserve v1 bytes, infer nothing
+RECOVERY: T01R/T01S/T01T/T01V/T01W/T01X are failed evidence; accepted T01U owns one all-event lineage fixture; T01Y owns the ten-path executable core/schema/I-O truth matrix plus inherited D15–D19 and only D20 mutation-sensitive retained in-lock marker oracle; T02A owns the D21 projection-capacity prerequisite before T02 while T03/T04 remain active
 VERIFY: rationale + v1 regression + schemas/transitions/fold/migration/startup/freshness/security/Graphify tests
 ```

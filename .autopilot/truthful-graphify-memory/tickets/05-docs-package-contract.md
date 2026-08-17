@@ -1,8 +1,8 @@
 # 05 — Audited rationale, Skill/package contract and final verification
 
-**Требования:** R01, R02, R03, R09, R10, R11, R13, R14, R17i, R18i, D07, D08, D09, D10, D11
+**Требования:** R01, R02, R03, R09, R10, R11, R13, R14, R17i, R18i, D07, D08, D09, D10, D11, D21
 **Blocked by:** 02, 03, 04
-**Волна:** 11
+**Волна:** 12
 **Status:** pending
 **Зона:** `.codex/skills/project-memory/SKILL.md` · `.codex/skills/project-memory/references/schema.md` · `.codex/skills/project-memory/references/security-workflow.md` · `.codex/skills/project-memory/references/v2-design-rationale.md` · `.codex/skills/project-memory/agents/openai.yaml` · `README.md` · `SECURITY.md` · `examples/` · `.graphifyignore` · `scripts/validate-package.mjs` · `package.json` · `package-lock.json`
 
@@ -41,11 +41,11 @@ Canonical Skill/package объясняет и демонстрирует тол�
 - [ ] `package.json` remains private/UNLICENSED, runtime dependency-free and Node `>=22 <25`; package-lock changes only if metadata mechanically requires them, never dependency expansion.
 - [ ] Existing v1 examples and public claims remain accurate; no research/autopilot/runtime-store/private data is packaged.
 - [ ] Final `npm run check` and `npm run audit:dev` pass on the integrated wave; direct targeted suites core/migration/continuity/graphify also pass once.
-- [ ] Exact diff contains only owned docs/package paths and reflects actual accepted T01/T01U/T01Y/T02–T04 behavior while preserving failed T01R/T01S/T01T/T01V/T01W/T01X history; unknown environment-dependent claims remain UNKNOWN/BLOCKED, not PASS.
+- [ ] Exact diff contains only owned docs/package paths and reflects actual accepted T01/T01U/T01Y/T02A/T02–T04 behavior, including the D21 receipt-vs-record projection split, while preserving failed T01R/T01S/T01T/T01V/T01W/T01X history; unknown environment-dependent claims remain UNKNOWN/BLOCKED, not PASS.
 
 ## Testing rules
 
-Re-read accepted T01/T01U, failed T01R/T01S/T01T/T01V/T01W/T01X evidence, accepted T01Y and T02–T04 contract returns plus actual public CLI before writing docs. Validate every command/example against the integrated implementation. Run targeted suites once if integration changed; then `npm run check` and `npm run audit:dev`. Inspect exact diff and package file list. Do not repair runtime modules/tests/schemas: an inconsistency is `BLOCKED` and returns to the owning ticket, including schema work owned exclusively by T01Y.
+Re-read accepted T01/T01U, failed T01R/T01S/T01T/T01V/T01W/T01X evidence, accepted T01Y/T02A and T02–T04 contract returns plus actual public CLI before writing docs. Validate every command/example against the integrated implementation. Run targeted suites once if integration changed; then `npm run check` and `npm run audit:dev`. Inspect exact diff and package file list. Do not repair runtime modules/tests/schemas: an inconsistency is `BLOCKED` and returns to the owning ticket, including schema/domain work owned exclusively by T01Y/T02A.
 
 ## Non-goals
 

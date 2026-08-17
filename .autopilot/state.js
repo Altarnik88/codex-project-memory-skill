@@ -9,20 +9,20 @@ window.STATE =
   "briefFile": "2026-08-15-brief.md",
   "memoryFile": "AGENTS.md",
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T15:42:57.515+03:00",
+  "updatedAt": "2026-08-17T15:57:12.046+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
     { "id": "manifest",  "status": "done", "startedAt": "2026-08-15T21:30:17+03:00", "finishedAt": "2026-08-15T21:31:08+03:00" },
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
-    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "13 записей, 11 волн; T01X terminal failed после repair2, T01Y добавляет только D20 mutation-sensitive retained in-lock marker-recheck oracle при неизменных exact-ten paths" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 из 13 приняты; wave 10: T02 migration, T03 continuity и T04 Graphify активированы параллельно" },
+    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "14 записей, 12 волн; D21 добавляет T02A exact three-path projection-capacity prerequisite без нового event family/epoch и без изменения active T03/T04" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 из 14 приняты; wave 10: T02A prerequisite pending, T03 continuity и T04 Graphify активны; T02 ждёт wave 11" },
     { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01Y принят процессом после двух CLEAN review и finite gates; security/user acceptance не заявлены" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 38, "done": 6, "inTicket": 32, "inSpec": 0,
+    "total": 39, "done": 6, "inTicket": 33, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -847,18 +847,33 @@ window.STATE =
       "concerns": ["T01X behavior CLEAN/truth exit 0 and integration exit 0 remain failed-ticket evidence, not independent acceptance", "T01X repairs exhausted at 2 of 2 and no T01X implementation commit exists", "D20 is test-strength closure for an already production-correct retained in-lock recheck, not new public capability", "T01Y implementation is accepted by process; security and user acceptance remain explicitly false", "npm run check remains expected red only on the T05-owned package-validator allowlist gap and skipped npm test", "The required validator named two runtime-store files while enumerating unexpected paths; their contents were never opened or read", "No eleventh implementation path entered commit 4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec"]
     },
     {
-      "id": "02",
-      "title": "Миграция v1→v2 и prepared-state recovery",
-      "requirements": ["R02", "R10", "R13", "R17i", "R18i", "D04", "D07", "D09"],
+      "id": "02A",
+      "title": "Projection capacity для migration receipt и 50 v1 records",
+      "requirements": ["R02", "R10", "R13", "R17i", "R18i", "D21"],
       "blockedBy": ["01Y"],
       "wave": 10,
+      "zone": [".codex/skills/project-memory/references/projection-v2.schema.json", ".codex/skills/project-memory/scripts/lib/core/domain-v2.mjs", ".codex/skills/project-memory/scripts/tests/core/migration-invariants.test.mjs"],
+      "status": "pending",
+      "retries": 0,
+      "repairs": 0,
+      "discovery": {
+        "proof": "synthetic public v1 checkpoint with exactly 50 valid records passes; accepted fold passes receipt+49 records and rejects receipt+50 with projection collection exceeds the schema bound",
+        "design": "top-level singleton legacyImportReceipt stores MigrationReceiptState; legacyImports remains bounded 0..50 and stores LegacyImport records only",
+        "compatibility": "no event family, payload, hash, epoch, bootstrap order, inspect schema or unrelated collection-bound change; existing journals replay without rewrite"
+      }
+    },
+    {
+      "id": "02",
+      "title": "Миграция v1→v2 и prepared-state recovery",
+      "requirements": ["R02", "R10", "R13", "R17i", "R18i", "D04", "D07", "D09", "D21"],
+      "blockedBy": ["01Y", "02A"],
+      "wave": 11,
       "zone": ["scripts/lib/migration/", "scripts/tests/migration/"],
-      "status": "in-progress",
-      "startedAt": "2026-08-17T15:42:57.515+03:00",
+      "status": "pending",
       "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
       "retries": 0,
       "repairs": 0,
-      "lastOutcome": {
+      "priorOutcome": {
         "wave": 2,
         "status": "blocked",
         "implementationAccepted": false,
@@ -866,6 +881,15 @@ window.STATE =
         "blockedAt": "2026-08-16T01:44:23+03:00",
         "blockerId": "D04",
         "blocker": "core не парсил --resume/--rollback, искал не exact MIGRATION.v1-to-v2.json и не выставлял doctor/validate/archive-digest routing seams"
+      },
+      "lastOutcome": {
+        "wave": 10,
+        "status": "replanned",
+        "implementationAccepted": false,
+        "startedAt": "2026-08-17T15:42:57.515+03:00",
+        "blockedAt": "2026-08-17T15:57:12.046+03:00",
+        "blockerId": "D21",
+        "blocker": "accepted heterogeneous legacyImports[maxItems=50] consumes one slot for the mandatory receipt, so a valid 50-record v1 checkpoint cannot be migrated losslessly; T02A owns the prerequisite projection split"
       }
     },
     {
@@ -915,9 +939,9 @@ window.STATE =
     {
       "id": "05",
       "title": "Обоснование, контракт Skill/пакета и полная проверка",
-      "requirements": ["R01", "R02", "R03", "R09", "R10", "R11", "R13", "R14", "R17i", "R18i", "D07", "D08", "D09", "D10", "D11"],
+      "requirements": ["R01", "R02", "R03", "R09", "R10", "R11", "R13", "R14", "R17i", "R18i", "D07", "D08", "D09", "D10", "D11", "D21"],
       "blockedBy": ["02", "03", "04"],
-      "wave": 11,
+      "wave": 12,
       "zone": ["SKILL.md", "references docs", "README.md", "SECURITY.md", "examples/", "package contract"],
       "status": "pending",
       "retries": 0,
@@ -979,6 +1003,12 @@ window.STATE =
       "reason": "T01X exhausted repair2; final behavior rereview was CLEAN with truth exit 0 and integration exit 0, but final I/O rereview proved the production-correct retained in-lock append marker recheck had no mutation-sensitive executable oracle because the D19 getter-created marker always rejected at the second pre-lock check. T01Y inherits the same exact ten-path candidate and adds only D20 deterministic post-lock/pre-recheck fixture closure before downstream restart",
       "from": { "ticketRecords": 12, "waves": 10 },
       "to": { "ticketRecords": 13, "waves": 11 }
+    },
+    {
+      "at": "2026-08-17T15:57:12.046+03:00",
+      "reason": "T02 prerequisite discovery proved accepted heterogeneous legacyImports[maxItems=50] cannot represent one mandatory migration receipt plus all 50 records from a valid v1 checkpoint. D21 adds T02A to split the disposable projection into one receipt singleton and 0..50 records across exactly three upstream-owned paths; no event family/epoch/global-bound change, and active T03/T04 remain unaffected",
+      "from": { "ticketRecords": 13, "waves": 11 },
+      "to": { "ticketRecords": 14, "waves": 12 }
     }
   ],
   "tests": { "passed": 23, "failed": 0 },
