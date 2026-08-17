@@ -1193,7 +1193,7 @@ limits = max stdout bytes + max path count + max UTF-8 bytes per path
 NUL-delimited output is captured completely before parsing. Invalid UTF-8,
 unterminated output, unsafe/duplicate/portable-colliding names, overflow, timeout or
 nonzero exit rejects before package reads. Exact bidirectional set equality between
-Git paths and the classified contract rejects all four differences: contract path
+Git paths and the union of the classified contract sets rejects all four differences: contract path
 missing from Git, Git-tracked extra omitted from the contract, untracked extra and
 duplicate classification. Repo-only entries remain an exact per-path set limited
 to `.autopilot/**` and `docs/research/**`; future T03/T04 files require explicit
@@ -1212,8 +1212,29 @@ The release payload is independently observed with bounded
 `npm pack --dry-run --json --ignore-scripts`, also argv-array/`shell:false`, timeout,
 minimal environment and stdout/stderr caps. Exactly one valid bounded JSON result
 must enumerate an exact payload set equal to the distributable inventory and zero
-repo-only paths. Lifecycle scripts remain disabled; no tarball, install, network or
+repo-only or repository-metadata paths. Lifecycle scripts remain disabled; no tarball, install, network or
 background process is authorized.
+
+## D31 — exact repository metadata outside npm payload
+
+Observed `npm pack --dry-run --json` intentionally omits tracked
+`package-lock.json` even when `package.json.files` names it. This does not weaken
+D30 equality and creates no new ticket. T00Q owns exactly three disjoint classes:
+
+```text
+distributableFiles       = exact paths expected in npm pack payload
+repoOnlyRunProvenance    = exact per-path .autopilot/** and docs/research/** entries
+repositoryMetadataFiles  = exactly ["package-lock.json"]
+```
+
+`repositoryMetadataFiles` accepts no glob, directory or prefix and initially has
+exactly one member. The bounded Git-discovered set must equal the union of all
+three classes in both directions; missing, extra, untracked, duplicate or
+cross-class paths fail. The bounded npm payload must equal `distributableFiles`
+alone and must exclude both other classes. `package-lock.json` remains writable by
+T00Q only when a package-script/metadata change mechanically requires it. All D30
+subprocess, path, runtime-root, descriptor, no-effect and counted-case constraints
+remain unchanged.
 
 Stable package case IDs, found/executed/passed/failed/skipped counts, no-first-fail
 execution, zero-found/zero-executed/empty-inventory failure, immutable-fixture
@@ -1383,6 +1404,7 @@ schema, validator or unclassified path exception.
 | R104 | T05, T06 | six-field update workflow + process audit |
 | D29 | T00P failed evidence → T00Q | package gate reaches tests before T02A review; registrations remain explicit |
 | D30 | T00Q, T03, T04, T06 | bounded Git-first exact set + bounded actual pack payload; failed recursive candidate remains non-authorizing |
+| D31 | T00Q | Git set equals three exact classes; npm payload equals distributable only; metadata is exactly `package-lock.json` |
 
 ## Stop condition
 

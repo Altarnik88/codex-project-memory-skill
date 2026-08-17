@@ -1,16 +1,16 @@
 # 00Q — Bounded Git-first package gate
 
-**Требования:** R17i, R21, R65, R93–R95, R98, R99, D29, D30
+**Требования:** R17i, R21, R65, R93–R95, R98, R99, D29–D31
 **Blocked by:** 01Y
 **Supersedes:** 00P (terminal failed evidence; not a success dependency)
 **Волна:** 11
-**Status:** pending
+**Status:** in-progress
 **Зона:** `scripts/package-inventory.mjs` · `scripts/validate-package.mjs` · `scripts/test-validate-package.mjs` · `package.json` · `package-lock.json` only when mechanically required by package-script metadata
 
 ## Outcome
 
 Repository package validation obtains one bounded Git-first path snapshot, proves
-exact bidirectional equality with the classified contract, validates only those
+exact bidirectional equality with the three classified contract sets, validates only those
 paths without recursive enumeration, and independently proves the actual bounded
 `npm pack --dry-run --json --ignore-scripts` payload equals the distributable set.
 Only a committed, independently reviewed T00Q can unblock fresh T02A review.
@@ -33,8 +33,11 @@ before 2048. T00P bytes are candidate input, never authority.
   bytes, path count and UTF-8 bytes per path before allocation/parsing proceeds.
 - Reject invalid UTF-8, missing final NUL, unsafe/duplicate/portable-colliding
   names, overflow, timeout, signal and nonzero exit without partial acceptance.
-- Require exact bidirectional set equality between Git paths and the one classified
-  contract. Contract-missing Git paths, Git-tracked extras omitted from the
+- Require exact bidirectional set equality between Git paths and the union of the
+  distributable set, exact repo-only run/provenance set, and
+  `repositoryMetadataFiles`. The metadata class is initially exactly
+  `['package-lock.json']`, has no glob/prefix form, and is excluded from npm payload.
+  Contract-missing Git paths, Git-tracked extras omitted from the
   contract, untracked extras, missing contract paths and duplicate classification
   all fail closed. Repo-only entries are explicit per-path items limited to
   `.autopilot/**` and `docs/research/**`; downstream paths require an explicit
@@ -55,7 +58,8 @@ before 2048. T00P bytes are candidate input, never authority.
 
 ## Acceptance
 
-- [ ] One explicit inventory owns distributable and exact repo-only path sets;
+- [ ] One explicit inventory owns distributable, exact repo-only run/provenance and
+  exact repository-metadata path sets; metadata is exactly `package-lock.json`;
   package metadata is parity-checked without duplicating mutable authority.
 - [ ] Reverse and forward set-difference fixtures make missing, extra tracked,
   untracked and duplicate/colliding paths independently red when their guards are
@@ -64,8 +68,9 @@ before 2048. T00P bytes are candidate input, never authority.
   stdout/stderr and subprocess time are all bounded before unbounded work.
 - [ ] Ignored runtime root plus real symlink/junction/reparse/hardlink/unsupported
   fixtures reject safely; OS-unavailable creation is a counted SKIP with reason.
-- [ ] Actual dry-run pack payload is exact and repo-only-free; weakening either
-  equality direction or the repo-only exclusion makes a case fail.
+- [ ] Actual dry-run pack payload equals distributable only and contains neither
+  repo-only nor repository-metadata paths; weakening any equality direction or
+  exclusion makes a case fail.
 - [ ] Mutable-source pins are absent; every retained immutable hash has a
   mutation-sensitive case.
 - [ ] Stable case registry reports found/executed/passed/failed/skipped and reasons,

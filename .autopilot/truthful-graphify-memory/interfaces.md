@@ -19,7 +19,7 @@
 | `render` | text and inspect JSON projections | `renderText(state,live)`, `renderInspectV1(state,live)` | stable ordering, warnings, truthfulness language |
 | `graphify-adapter` | bounded observation and allowlisted subprocess query | `observe(options) -> Receipt`, `query(options) -> OrientationResult` | env filtering, timeout/caps, tolerant top-level probe |
 
-Основной historical end-to-end seam — публичный v2 CLI в synthetic Git repositories. Process baselines: T01 core (`36ad329`), sole-file T01U fixture (`230646bfddcfb706527710883a0478228bce4ffa`) и exact-ten T01Y closure (`4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`). T01R/T01S/T01T/T01V/T01W/T01X и T00P terminal failed. T01Y security/user acceptance false. D29/T00P evidence остаётся non-authorizing; D30 требует Git-first T00Q package gate до fresh T02A review, затем T01Z successor contract. Preserved T00P/T02A/T03/T04 WIP остаётся candidate input. Historical three-handler v2 seam remains readable compatibility input, not a limit on the versioned successor CLI.
+Основной historical end-to-end seam — публичный v2 CLI в synthetic Git repositories. Process baselines: T01 core (`36ad329`), sole-file T01U fixture (`230646bfddcfb706527710883a0478228bce4ffa`) и exact-ten T01Y closure (`4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`). T01R/T01S/T01T/T01V/T01W/T01X и T00P terminal failed. T01Y security/user acceptance false. D29/T00P evidence остаётся non-authorizing; D30/D31 требует Git-first three-class T00Q package gate до fresh T02A review, затем T01Z successor contract. Preserved T00P/T02A/T03/T04 WIP остаётся candidate input. Historical three-handler v2 seam remains readable compatibility input, not a limit on the versioned successor CLI.
 
 ## Стек и версии
 
@@ -218,9 +218,9 @@ T01, T01U and T01Y are historical done; T01R/T01S/T01T/T01V/T01W/T01X and T00P a
   lossless migration, T03 continuity, T04 optional Graphify, T05 package, T06 proof.
 - **Neighbour:** terminal T01R–T01X/T00P history and commits T01/T01U/T01Y remain intact.
   T00P/T02A/T03/T04 WIP is preserved as candidate bytes, not accepted or deleted.
-- **G3 forward:** every live R01–R104 and D01–D30 maps in manifest to at least one
+- **G3 forward:** every live R01–R104 and D01–D31 maps in manifest to at least one
   done or pending ticket; no new requirement is `open`, `dropped` or orphaned.
-- **G3 backward:** T00P preserves failed D29 evidence; T00Q pays D29/D30 package-gate rows; T01Z pays D22/D23/D27 and the successor core rows; T02A/T02
+- **G3 backward:** T00P preserves failed D29 evidence; T00Q pays D29/D30/D31 package-gate rows; T01Z pays D22/D23/D27 and the successor core rows; T02A/T02
   pay D21/D27/D28 and lossless migration; T03 pays continuity/filter/D28 rows;
   T04 pays Graphify coexistence D24/D25/D28; T05 pays progressive-disclosure
   package/docs; T06 pays D12/D23/D26/D28, the final matrix and review rows.
@@ -320,7 +320,7 @@ The T01Y bullets are frozen by process through exact-ten commit `4bb55b3ba54800f
 | T01Z `domain-v3` | exact Result/17 entities/enums/actors/evidence/freshness schemas + reducer; first-class `NextActionV1` | registry parity, actor/transition/authorizing-evidence rules |
 | T01Z `cli-v2` | ten top-level commands, exact filters/exits, bounded atomic output | no partial stdout, network, install, daemon/background |
 | T01Z/T06 `test-registry` | suites `core|journal-races|migration|continuity|graphify|package`; case counts | no zero-case/file-PASS/first-fail false green |
-| T00Q `package-gate` | bounded Git-first exact classified set + bounded actual npm-pack payload + counted cases | no recursive enumeration; bidirectional missing/extra/untracked rejection; direct ignored runtime-root check; immutable FD reads only |
+| T00Q `package-gate` | bounded Git-first union of exact distributable/repo-only/repository-metadata sets + bounded actual npm-pack payload + counted cases | metadata exactly `package-lock.json`; pack equals distributable only; no recursive enumeration; bidirectional missing/extra/untracked rejection |
 | T02A/T02 `migration` | v1/v2→v3 dry-run/start/resume/rollback + MigrationReceiptV2 | exact original IDs, full-journal bounded staging, one atomic commit, phase/idempotence/no-inference |
 | T03 `continuity` | coordinator inspect, top-level handoff, history/entity drill-down/filter closure | unrelated records, raw payloads, local shadow schema/validator |
 | T04 `graphify` | observe + version-qualified `query|path|explain` | Graphify authority, sidecars, generic argv, credentials, PM writes |
@@ -360,13 +360,15 @@ contract-omitted extra and did not bound recursive enumeration before 2048.
 T00Q removes recursive filesystem enumeration. It captures bounded NUL output from
 `git ls-files -z --cached --others --exclude-standard` through argv array,
 `shell:false`, minimal credential-free environment, timeout and byte/path/name
-caps; exact bidirectional equality with the classified contract rejects missing,
-extra and untracked paths. It directly `lstat`s the forbidden runtime root even
+caps; exact bidirectional equality with the union of distributable, exact repo-only
+run/provenance, and exact repository-metadata paths rejects missing, extra and
+untracked paths. Repository metadata is initially exactly `package-lock.json` and
+never a glob/prefix. It directly `lstat`s the forbidden runtime root even
 when ignored, validates safe components/contained real paths/link counts/reparse
 state for every returned path, and reads only immutable fixtures through retained
 bounded descriptors. A separately bounded
 `npm pack --dry-run --json --ignore-scripts` observation must enumerate exactly the
-distributable set and no repo-only path. Neither observation may install, run
+distributable set and no repo-only or repository-metadata path. Neither observation may install, run
 lifecycle scripts, write a tarball, use network, or authorize another truth axis.
 
 ### T01Z bounded JSON authority

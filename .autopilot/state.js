@@ -20,7 +20,7 @@ window.STATE =
     }
   ],
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T19:49:28.219+03:00",
+  "updatedAt": "2026-08-17T19:54:09.5103251+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
@@ -33,7 +33,7 @@ window.STATE =
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 134, "done": 6, "inTicket": 128, "inSpec": 0,
+    "total": 135, "done": 6, "inTicket": 129, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -900,7 +900,7 @@ window.STATE =
     {
       "id": "00Q",
       "title": "Bounded Git-first package gate",
-      "requirements": ["R17i", "R21", "R65", "R93-R95", "R98", "R99", "D29", "D30"],
+      "requirements": ["R17i", "R21", "R65", "R93-R95", "R98", "R99", "D29-D31"],
       "blockedBy": ["01Y"],
       "wave": 11,
       "zone": ["scripts/package-inventory.mjs", "scripts/validate-package.mjs", "scripts/test-validate-package.mjs", "package.json", "package-lock.json only if mechanical"],
@@ -913,7 +913,7 @@ window.STATE =
       "securityAccepted": false,
       "userAccepted": false,
       "supersedes": "00P terminal failed evidence; not a success dependency",
-      "acceptance": "No recursive enumeration; bounded Git-first exact bidirectional classified set; direct ignored runtime-root lstat; safe per-path link/reparse/containment checks; FD-backed immutable reads; bounded actual npm pack dry-run JSON equals distributable inventory and excludes repo-only; counted nonempty cases and no-effect evidence.",
+      "acceptance": "No recursive enumeration; bounded Git-first exact union of distributable, exact repo-only run/provenance and exact repository-metadata paths; metadata initially exactly package-lock.json; direct ignored runtime-root lstat; safe per-path link/reparse/containment checks; FD-backed immutable reads; bounded actual npm pack dry-run JSON equals distributable only and excludes repo-only/metadata; counted nonempty cases and no-effect evidence.",
       "concerns": ["T00P candidate bytes are non-authorizing input only", "T02A remains blocked until committed independent T00Q acceptance"]
     },
     {
@@ -1156,6 +1156,15 @@ window.STATE =
       "historicalWavesPreserved": "1-10",
       "affectedPendingSequence": "T00Q wave 11 → T02A 12 → T01Z 13 → T02/T03 14 → T04 15 → T05 16 → T06 17",
       "coverageReset": "pending independent G2; no self-certification for D30",
+      "userAcceptance": "pending"
+    },
+    {
+      "at": "2026-08-17T19:54:09.5103251+03:00",
+      "reason": "D31 records observed npm behavior: npm pack intentionally omits tracked package-lock.json even when files lists it. T00Q retains D30 and adds one exact repository-metadata class initially equal to [package-lock.json]; Git equality covers the three-class union while npm payload equality remains distributable-only.",
+      "from": { "ticketRecords": 18, "waves": 17 },
+      "to": { "ticketRecords": 18, "waves": 17 },
+      "ticket": "00Q",
+      "coverageReset": "pending independent G2; no self-certification for D31",
       "userAcceptance": "pending"
     }
   ],
