@@ -9,20 +9,20 @@ window.STATE =
   "briefFile": "2026-08-15-brief.md",
   "memoryFile": "AGENTS.md",
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T02:45:52.214+03:00",
+  "updatedAt": "2026-08-17T03:30:32.473+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
     { "id": "manifest",  "status": "done", "startedAt": "2026-08-15T21:30:17+03:00", "finishedAt": "2026-08-15T21:31:08+03:00" },
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
-    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "12 записей, 10 волн; T01W failed after 2 repairs, T01X wave 8 actor-preflight owner, downstream waves 9/10" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "2 из 12 приняты; T01W failed, T01X terminal actor preflight in progress" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01W repair2 focused/core PASS evidence, but both final rereviews NEEDS REPAIR; T01X not yet reviewed" },
+    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "12 записей, 10 волн; T01X repair1 уточняет D17 и добавляет только D18, exact-ten ownership и downstream waves 9/10 неизменны" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "2 из 12 приняты; T01X repair1 planning reconciled, implementation pending" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01W final rereviews failed; T01X repair1 unaccepted, fresh implementation reviews not run" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 35, "done": 6, "inTicket": 29, "inSpec": 0,
+    "total": 36, "done": 6, "inTicket": 30, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -652,40 +652,57 @@ window.STATE =
     {
       "id": "01X",
       "title": "State-independent terminal actor preflight after failed T01W",
-      "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D13", "D15", "D16", "D17"],
+      "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D13", "D15", "D16", "D17", "D18"],
       "blockedBy": ["01", "01U"],
       "supersedes": ["01W"],
       "wave": 8,
       "zone": ["scripts/lib/core/cli.mjs", "scripts/lib/core/store.mjs", "scripts/lib/core/journal-v2.mjs", "scripts/lib/core/domain-v2.mjs", "scripts/lib/core/legacy-v1.mjs", "references/v2-contract.schema.json", "references/projection-v2.schema.json", "references/inspect-v1.schema.json", "scripts/tests/core/integration-seams.test.mjs", "scripts/tests/core/truth-closure.test.mjs"],
-      "status": "in-progress",
+      "status": "repair",
       "startedAt": "2026-08-17T02:45:52.214+03:00",
+      "repairStartedAt": "2026-08-17T03:30:32.473+03:00",
       "retries": 0,
-      "repairs": 0,
+      "repairs": 1,
       "implementationAccepted": false,
       "implementationCommit": null,
       "commit": null,
-      "reviewStatus": "implementation-pending",
+      "reviewStatus": "repair1-planning-reconciled-implementation-pending",
       "inheritedCandidate": {
         "owner": "01X",
         "source": "whole exact ten-path uncommitted T01W candidate; no subset accepted, reset or committed",
         "paths": 10,
         "matrix": "D13 M01-M12 plus D15/D16 and all prior candidate evidence remain one indivisible acceptance unit",
-        "onlyNewAcceptanceCriterion": "D17 state-independent terminal actor authorization before root/marker/store/Git-lock/write/fsync effects with schema-complete mutation-sensitive public-append/replay actor matrices"
+        "originalSuccessorDelta": "D17 state-independent terminal actor/shape authorization before openStore/Git-admin lock/data mutation with schema-complete mutation-sensitive public-append/replay actor matrices",
+        "repair1OnlyNewDelta": "D18 direct append order: arity -> read-only assertMutationAllowed(root) with zero caller-draft reads -> terminal actor/shape preflight -> openStore/Git-admin lock/write/fsync"
+      },
+      "repair1": {
+        "cycle": 1,
+        "status": "planning-reconciled-implementation-pending",
+        "finding": "literal D17 before root/marker conflicted with D07/D13/M12 marker-first authority; hostile-root zero-read assertion was over-broad",
+        "decision": "refine D17 to pre-lock/no-mutating-store effects and add only D18 marker-first zero-draft-read ordering",
+        "order": ["public arity guard", "read-only assertMutationAllowed(root) with zero caller-draft reads", "state-independent terminal actor/shape preflight", "openStore/Git-admin lock/stateful validation/write/fsync"],
+        "preservedOracle": "safe real-root invalid actors materialize no lock, mutate no data, and leave canonical tree bytes/identities unchanged",
+        "removedOverclaim": "hostile/malformed root need not be unread; only caller draft remains unread until marker authority resolves",
+        "implementationAccepted": false,
+        "securityAccepted": false,
+        "userAccepted": false,
+        "implementationCommit": null
       },
       "acceptance": {
-        "d17Preflight": "goal.achieved actor user|coordinator and task.completed actor coordinator-only reject state-independent invalid actors before any repository or Git-admin lock effect; state-dependent rules remain transition validation",
+        "d17Preflight": "after read-only marker authority, goal.achieved actor user|coordinator and task.completed actor coordinator-only reject state-independent invalid actors before openStore, Git-admin lock or canonical-store/fold/projection mutation; state-dependent rules remain transition validation",
+        "d18Ordering": "direct append executes arity -> read-only assertMutationAllowed(root) with zero caller-draft reads -> terminal actor/shape preflight -> openStore/Git-admin lock/write/fsync",
+        "d18HostileRoot": "hostile/malformed root fixture proves zero caller-draft reads before marker authority and does not assert zero root/marker reads",
         "d17ActorMatrix": "goal paths cover valid user/coordinator and invalid subagent/tool/migration; task completion covers valid coordinator and invalid user/subagent/tool/migration",
-        "d17PublicAppend": "every forbidden actor rejects before lock materializes with canonical tree bytes and identities unchanged",
+        "d17PublicAppend": "on a safe real root every forbidden actor rejects before lock materializes or data mutates, with canonical tree bytes and identities unchanged",
         "d17Replay": "hash-valid invalid-actor events reject before fold/projection mutation",
         "mutationSensitivity": "removal of each actor/path guard fails its exact row; feedback state is projection-schema-complete",
         "preserve": "all M01-M12/D15/D16 assertions, schemas/replay, 45 event families, v1, reopen and claim authority",
         "focused": ["truth-closure.test.mjs exported run()", "integration-seams.test.mjs exported run()"],
-        "reviews": ["wholly fresh contract/schema/D15/D16/D17/craft", "wholly fresh adversarial access/identity/zero-effects"],
+        "reviews": ["wholly fresh contract/schema/D15/D16/D17/D18/craft", "wholly fresh adversarial access/identity/zero-effects"],
         "gates": ["core suite", "default runner", "npm run check exact result", "npm run audit:dev"],
         "commit": "one atomic exact-ten implementation commit only after acceptance"
       },
-      "nextStep": "implement only D17 within the inherited exact ten paths, then run the bounded review and verification contract",
-      "concerns": ["T01W focused/core PASS and correct production actor set are candidate evidence only", "No implementation, security or user acceptance exists yet", "State-dependent feedback/evidence/criteria/lineage validation must not be overclaimed as pre-I/O preflight", "T01U remains accepted prerequisite only; Graphify/history research stays separate and no eleventh implementation path is authorized"]
+      "nextStep": "implement refined D17 plus only-new D18 within the inherited exact ten paths, then run the bounded review and verification contract",
+      "concerns": ["T01W focused/core PASS and correct production actor set are candidate evidence only", "Repair1 changed planning only; no implementation, security or user acceptance exists yet", "State-dependent feedback/evidence/criteria/lineage validation must not be overclaimed as state-free preflight", "Hostile/malformed-root oracle proves zero caller-draft reads, while safe real-root invalid-actor oracle separately proves zero lock/data mutation and canonical tree/identity preservation", "T01U remains accepted prerequisite only; Graphify/history research stays separate and no eleventh implementation path is authorized"]
     },
     {
       "id": "02",
@@ -795,6 +812,12 @@ window.STATE =
       "at": "2026-08-17T02:45:52.214+03:00",
       "reason": "T01W exhausted repair2; focused truth/integration and one core suite passed, but both fresh final rereviews found executable actor closure incomplete: public append mutates the Git-admin lock before actor rejection, and the schema-incomplete oracle is not mutation-sensitive for the five-actor/public-append/hash-valid-replay matrix. T01X inherits the same exact ten-path candidate and adds only D17 state-independent actor preflight closure before downstream restart",
       "from": { "ticketRecords": 11, "waves": 9 },
+      "to": { "ticketRecords": 12, "waves": 10 }
+    },
+    {
+      "at": "2026-08-17T03:30:32.473+03:00",
+      "reason": "T01X repair1 planning reconciliation: literal D17 pre-root/marker ordering conflicted with D07/D13/M12 marker-first authority. D17 is narrowed to pre-lock/no-mutating-store effects and only D18 is added for arity -> zero-draft-read marker authority -> terminal preflight -> lock/write ordering; exact ten paths, twelve records, ten waves and downstream blockers remain unchanged",
+      "from": { "ticketRecords": 12, "waves": 10 },
       "to": { "ticketRecords": 12, "waves": 10 }
     }
   ],
