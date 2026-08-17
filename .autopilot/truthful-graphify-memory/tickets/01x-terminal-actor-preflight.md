@@ -3,10 +3,12 @@
 **Требования:** R02, R03, R04, R05, R07, R08, R09, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D04, D05, D06, D07, D08, D09, D10, D11, D13, D15, D16, D17, D18, D19
 **Blocked by:** 01, 01U
 **Supersedes:** 01W (terminal failed evidence; no implementation commit)
+**Superseded by:** 01Y
 **Волна:** 8
-**Status:** repair
+**Status:** failed
 **Started:** `2026-08-17T02:45:52.214+03:00`
-**Repairs:** 2/2 (`2026-08-17T04:06:52.488+03:00`; final repair cycle, planning reconciled, implementation unaccepted)
+**Finished:** `2026-08-17T14:44:39.283+03:00`
+**Repairs:** 2/2 (`2026-08-17T04:06:52.488+03:00`; exhausted, implementation unaccepted, no implementation commit)
 **Зона:** `.codex/skills/project-memory/scripts/lib/core/cli.mjs` · `.codex/skills/project-memory/scripts/lib/core/store.mjs` · `.codex/skills/project-memory/scripts/lib/core/journal-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/domain-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/legacy-v1.mjs` · `.codex/skills/project-memory/references/v2-contract.schema.json` · `.codex/skills/project-memory/references/projection-v2.schema.json` · `.codex/skills/project-memory/references/inspect-v1.schema.json` · `.codex/skills/project-memory/scripts/tests/core/integration-seams.test.mjs` · `.codex/skills/project-memory/scripts/tests/core/truth-closure.test.mjs`
 
 ## Почему это отдельный successor
@@ -52,6 +54,12 @@ D19 делает caller draft/envelope неавторитетным до одн�
 5. `openStore`, lock, stateful full transition и write/fsync только из validated snapshot; существующий in-lock marker recheck сохраняется.
 
 Accessor-mutation matrix доказывает one-read snapshot authority на valid/invalid actor paths. Getter-created-marker fixture обязан остановить append на втором recheck без lock/data mutation. Malformed-root direct-append fixture доказывает exact zero draft reads. Safe-root public append и hash-valid envelope replay/fold matrices доказывают, что actor/hash/transition/reducer/persistence не расходятся между caller object и snapshot. Repair2 — final `2/2`; implementation, security и user acceptance не заявлены.
+
+## Terminal repair2 rereview outcome
+
+Fresh behavior reviewer вернул `CLEAN`; truth exported `run()` завершился exit 0. Fresh I/O reviewer вернул `NEEDS REPAIR` только по одному executable gap: production retained in-lock marker recheck в append корректен, но не имеет mutation-sensitive fixture. Текущий D19 getter-created-marker fixture всегда останавливается раньше, на втором pre-lock marker recheck, поэтому удаление только retained in-lock guard остаётся green. Integration exported `run()` завершился exit 0; остальные cumulative D13–D19 paths reviewer признал clean.
+
+Cleanup после lock не заменяет доказательство exact branch. T01X исчерпал repair `2/2`, поэтому implementation/security/user acceptance остаются false, broad final gates после blocker не заявлены и implementation commit отсутствует. Весь exact ten-path candidate без изменения переходит T01Y; successor добавляет только D20 deterministic post-lock/pre-recheck oracle.
 
 ## Сохраняемая acceptance matrix и evidence
 

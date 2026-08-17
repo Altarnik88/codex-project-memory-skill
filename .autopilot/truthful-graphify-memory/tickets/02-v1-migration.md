@@ -1,14 +1,14 @@
 # 02 — Explicit v1→v2 migration and prepared-state recovery
 
 **Требования:** R02, R10, R13, R17i, R18i, D04, D07, D09
-**Blocked by:** 01X (и тем самым accepted 01/01U; failed 01R/01S/01T/01V/01W не являются dependency)
-**Волна:** 9
+**Blocked by:** 01Y (и тем самым accepted 01/01U; failed 01R/01S/01T/01V/01W/01X не являются dependency)
+**Волна:** 10
 **Status:** pending
 **Зона:** `.codex/skills/project-memory/scripts/lib/migration/` · `.codex/skills/project-memory/scripts/tests/migration/`
 
 ## Retry contract и точные seams
 
-Это новый запуск с нуля после reviewed T01X, а не продолжение заблокированной wave-2 попытки или failed T01R/T01S/T01T/T01V/T01W. Исполнитель сначала проверяет current accepted T01+T01U+T01X baseline и использует D04/D07/D09/D13/D17: `options.migrationAction=start|resume|rollback`; `context.operation=migrate|validate-marker|validate-v1-archive|doctor-marker`; `storePaths(root).migrationMarker/historyV1/currentV1`; exact `MIGRATION.v1-to-v2.json`; `detectStoreVersion(...)=interrupted-migration`; `readV2Journal(...,{validateLegacyArchive})`; общий mutation barrier без bypass; archive validator разрешает success только синхронным literal `true`. Core `migrationCommandHandler` — только dispatch injection с production default `handleMigrationCommand`; T01X fake-handler test доказывает routing/sentinel exit, но не закрепляет seeded stub status/message и не переносит migration engine/filesystem в core. Запрещены local argv parser, fallback `MIGRATION.json`, archive-as-marker heuristic, own doctor/validate dispatch или core/schema workaround. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+Это новый запуск с нуля после reviewed T01Y, а не продолжение заблокированной wave-2 попытки или failed T01R/T01S/T01T/T01V/T01W/T01X. Исполнитель сначала проверяет current accepted T01+T01U+T01Y baseline и использует D04/D07/D09/D13/D17: `options.migrationAction=start|resume|rollback`; `context.operation=migrate|validate-marker|validate-v1-archive|doctor-marker`; `storePaths(root).migrationMarker/historyV1/currentV1`; exact `MIGRATION.v1-to-v2.json`; `detectStoreVersion(...)=interrupted-migration`; `readV2Journal(...,{validateLegacyArchive})`; общий mutation barrier без bypass; archive validator разрешает success только синхронным literal `true`. Core `migrationCommandHandler` — только dispatch injection с production default `handleMigrationCommand`; T01Y fake-handler test доказывает routing/sentinel exit, но не закрепляет seeded stub status/message и не переносит migration engine/filesystem в core. Запрещены local argv parser, fallback `MIGRATION.json`, archive-as-marker heuristic, own doctor/validate dispatch или core/schema workaround. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
 
 ## Что должно заработать
 
@@ -34,7 +34,7 @@
 - [ ] No v1 `stableGoals` chooses final goal; no free status becomes passed/completed/accepted; `checkedAt` imports historical/unknown; source hash proves bytes only.
 - [ ] Marker schema/path/all six phase forms match spec and every marker/temp/archive passes containment, regular-file, one-link and reparse checks; each valid form keeps public v1 `checkpoint` at exit 3 with byte/tree-identical zero mutation.
 - [ ] Fault injection at every phase produces a diagnosable consistent/interrupted layout; read-only inspect/validate exit 3 and never mutate it.
-- [ ] Marker-present public/direct non-recovery mutations остаются blocked by accepted T01X guard; only explicit valid resume/rollback enters migration-owned write path and no generic bypass exists.
+- [ ] Marker-present public/direct non-recovery mutations остаются blocked by accepted T01Y guard; only explicit valid resume/rollback enters migration-owned write path and no generic bypass exists.
 - [ ] `doctor` reports phase/layout/action without repair; `--resume` advances only verified consistent state.
 - [ ] `--rollback` works only before canonical v2 journal installation, restores exact v1 bytes and refuses later/unknown/inconsistent phases.
 - [ ] Repeated migration without marker is rejected; old v1 helper fails closed after v2 install rather than opening a divergent journal.
@@ -43,18 +43,18 @@
 
 ## Testing rules
 
-Use T01 synthetic repositories and reviewed T01X D04/D07/D09/D13/D17 routing/callback/barrier/I-O seams plus migration-owned fault injection. Exercise T02 behavior through production-default `handleMigrationCommand`; the core fake-handler seam is routing evidence only, and no T02 test may depend on or freeze the former seeded stub status/message. Add fixtures for empty/current-missing/max-size v1, partial tail, stale/invalid projection, hard links, reparse paths, each schema-valid marker phase and checkpoint refusal on each. Run `--suite migration`; before commit run `npm run check` and `npm run audit:dev`. Never touch aggregator/core/schema when a contract is missing: return `BLOCKED`.
+Use T01 synthetic repositories and reviewed T01Y D04/D07/D09/D13/D17 routing/callback/barrier/I-O seams plus migration-owned fault injection. Exercise T02 behavior through production-default `handleMigrationCommand`; the core fake-handler seam is routing evidence only, and no T02 test may depend on or freeze the former seeded stub status/message. Add fixtures for empty/current-missing/max-size v1, partial tail, stale/invalid projection, hard links, reparse paths, each schema-valid marker phase and checkpoint refusal on each. Run `--suite migration`; before commit run `npm run check` and `npm run audit:dev`. Never touch aggregator/core/schema when a contract is missing: return `BLOCKED`.
 
 ## Non-goals
 
 - No automatic migration, semantic/LLM inference, downgrade after v2 journal installation or silent repair.
 - No rollover/archive pruning, multi-journal merge, linked-worktree mutation or union merge driver.
 - No inspect/freshness/startup UI (T03), Graphify (T04), docs/package edits (T05).
-- No changes to T01/T01R/T01S/T01T/T01V/T01W/T01X core, schemas, CLI routing or test aggregator; no duplicate parser/marker routing fallback.
+- No changes to T01/T01R/T01S/T01T/T01V/T01W/T01X/T01Y core, schemas, CLI routing or test aggregator; no duplicate parser/marker routing fallback.
 
 ## Security и WIP boundaries
 
-Write only migration module/tests. Tests use fake stores under temp dirs; never inspect the repository's real runtime store. Do not expose archive contents/digests in prose beyond synthetic assertions. No dependency install, unrelated staging, history rewrite or push. Missing/mismatched T01X D04/D07/D09/D13/D17 seam = `BLOCKED`; no workaround.
+Write only migration module/tests. Tests use fake stores under temp dirs; never inspect the repository's real runtime store. Do not expose archive contents/digests in prose beyond synthetic assertions. No dependency install, unrelated staging, history rewrite or push. Missing/mismatched T01Y D04/D07/D09/D13/D17 seam = `BLOCKED`; no workaround.
 
 ## Expected commit scope
 
@@ -70,5 +70,5 @@ PRESERVATION: <archive byte/hash and non-inference verdict>
 TESTS: <migration, npm check, audit verdicts>
 FILES: <only migration zone>
 SECURITY: <lock/path/crash-state verdict>
-BLOCKERS/CONCERNS: <none or exact missing T01X D04/D07/D09/D13/D17 seam/dirty-zone overlap>
+BLOCKERS/CONCERNS: <none or exact missing T01Y D04/D07/D09/D13/D17 seam/dirty-zone overlap>
 ```
