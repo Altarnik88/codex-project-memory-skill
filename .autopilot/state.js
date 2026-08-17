@@ -2,27 +2,38 @@ window.STATE =
 {
   "slug": "truthful-graphify-memory",
   "title": "Честная долгосрочная память проекта и совместимость с Graphify",
-  "mode": "semi",
-  "depth": "normal",
+  "mode": "full",
+  "depth": "deep",
   "polish": null,
-  "tier": "T2",
-  "briefFile": "2026-08-15-brief.md",
+  "tier": "T3",
+  "briefFile": "2026-08-17-brief.md",
   "memoryFile": "AGENTS.md",
+  "briefAmendments": [
+    {
+      "at": "2026-08-17T17:33:10.066+03:00",
+      "file": "2026-08-17-brief.md",
+      "mode": "full",
+      "depth": "deep",
+      "baseBrief": "2026-08-15-brief.md",
+      "clarification": "Project Memory must work standalone; Graphify is strictly optional coexistence/orientation only",
+      "userAcceptance": "pending"
+    }
+  ],
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T15:57:12.046+03:00",
+  "updatedAt": "2026-08-17T17:33:10.066+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
     { "id": "manifest",  "status": "done", "startedAt": "2026-08-15T21:30:17+03:00", "finishedAt": "2026-08-15T21:31:08+03:00" },
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
-    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "14 записей, 12 волн; D21 добавляет T02A exact three-path projection-capacity prerequisite без нового event family/epoch и без изменения active T03/T04" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 из 14 приняты; wave 10: T02A prerequisite pending, T03 continuity и T04 Graphify активны; T02 ждёт wave 11" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01Y принят процессом после двух CLEAN review и finite gates; security/user acceptance не заявлены" },
+    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "16 записей, 14 волн; amendment 2026-08-17: T02A review → T01Z successor core → T02/T03/T04 → T05 → T06" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 из 16 historical process scopes done; 6 failed preserved; 7 successor tickets pending; T02A/T03/T04 bytes are unaccepted candidate input" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "historical T01Y process review retained; successor coverage, independent review, security review and user acceptance pending" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 39, "done": 6, "inTicket": 33, "inSpec": 0,
+    "total": 131, "done": 6, "inTicket": 125, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -848,26 +859,61 @@ window.STATE =
     },
     {
       "id": "02A",
-      "title": "Projection capacity для migration receipt и 50 v1 records",
-      "requirements": ["R02", "R10", "R13", "R17i", "R18i", "D21"],
+      "title": "Candidate projection-capacity review prerequisite",
+      "requirements": ["R02", "R10", "R13", "R17i", "R18i", "R56", "R92", "R96", "R98", "D21", "D28"],
       "blockedBy": ["01Y"],
       "wave": 10,
       "zone": [".codex/skills/project-memory/references/projection-v2.schema.json", ".codex/skills/project-memory/scripts/lib/core/domain-v2.mjs", ".codex/skills/project-memory/scripts/tests/core/migration-invariants.test.mjs"],
       "status": "pending",
       "retries": 0,
       "repairs": 0,
+      "reviewStatus": "pending",
+      "reviewQueuedAt": "2026-08-17T16:13:09.835+03:00",
+      "implementationAccepted": false,
+      "securityAccepted": false,
+      "userAccepted": false,
       "discovery": {
         "proof": "synthetic public v1 checkpoint with exactly 50 valid records passes; accepted fold passes receipt+49 records and rejects receipt+50 with projection collection exceeds the schema bound",
         "design": "top-level singleton legacyImportReceipt stores MigrationReceiptState; legacyImports remains bounded 0..50 and stores LegacyImport records only",
         "compatibility": "no event family, payload, hash, epoch, bootstrap order, inspect schema or unrelated collection-bound change; existing journals replay without rewrite"
-      }
+      },
+      "implementation": {
+        "files": [".codex/skills/project-memory/references/projection-v2.schema.json", ".codex/skills/project-memory/scripts/lib/core/domain-v2.mjs", ".codex/skills/project-memory/scripts/tests/core/migration-invariants.test.mjs"],
+        "red": "focused exported run exited 1 on accepted baseline at receipt plus 50 records with MemoryError projection collection exceeds the schema bound, exit 3",
+        "green": "same focused exported run exited 0 after singleton receipt and record-only legacyImports implementation",
+        "coverage": "0/49/50 schema-valid records, 51st rejection, migration and non-migration replay, deterministic delete/rebuild equivalence, receipt-not-record schema rejection, journal input immutability",
+        "compatibility": "EVENT_TYPES, public domain exports, MAX_ITEMS=50, event payload/hash/epoch/bootstrap and existing projection collection bounds unchanged"
+      },
+      "validation": {
+        "focused": "PASS exit 0",
+        "syntax": "PASS domain-v2.mjs and migration-invariants.test.mjs",
+        "projectionSchema": "PASS JSON parse and Ajv Draft 2020-12 compile with v2 contract",
+        "staticParity": "PASS event family, exports, global bound, existing collection bounds, exact three-path diff check",
+        "coreSuite": "RED before D21 completion in untouched cli-contract.test.mjs:43 because active T03 continuity WIP changed v2 inspect from seeded exit 3 to exit 0; no T02A-owned failure observed and no rerun performed"
+      },
+      "candidateDisposition": "Uncommitted D21 bytes are preserved as review input only; no implementation, security or user acceptance is inferred by this replan.",
+      "concerns": ["Fresh review is required; implementation/security/user acceptance remain false", "The one prescribed core-suite run is not a green integration claim because concurrent T03-owned continuity WIP invalidates the historical stub assertion"]
+    },
+    {
+      "id": "01Z",
+      "title": "Bounded successor core and security oracle",
+      "requirements": ["R19", "R22-R75", "R79-R82", "R84", "R91", "R95", "R96", "R98", "R99", "D22", "D23", "D27"],
+      "blockedBy": ["02A"],
+      "wave": 11,
+      "zone": ["scripts/project-memory.mjs", "scripts/lib/core/", "scripts/tests/core/", "scripts/tests/journal-races/", "references successor schemas"],
+      "status": "pending",
+      "implementationAccepted": false,
+      "securityAccepted": false,
+      "userAccepted": false,
+      "acceptance": "Marker authority precedes bounded JSON text/bytes capture; iterative lexical limits, branded immutable snapshot, v3 truth model, atomic journal/replay/rebuild and registered mutation-sensitive cases close before downstream successor work.",
+      "concerns": ["Object convenience is internal/trusted only", "Junction and crash cases unsupported by an OS must be explicit counted skips, never implicit PASS"]
     },
     {
       "id": "02",
-      "title": "Миграция v1→v2 и prepared-state recovery",
-      "requirements": ["R02", "R10", "R13", "R17i", "R18i", "D04", "D07", "D09", "D21"],
-      "blockedBy": ["01Y", "02A"],
-      "wave": 11,
+      "title": "Миграция v1/v2→v3 и prepared-state recovery",
+      "requirements": ["R02", "R10", "R13", "R17i", "R18i", "R41", "R56", "R79", "R82", "R92", "R96", "R98", "D04", "D07", "D09", "D21", "D27", "D28"],
+      "blockedBy": ["02A", "01Z"],
+      "wave": 12,
       "zone": ["scripts/lib/migration/", "scripts/tests/migration/"],
       "status": "pending",
       "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
@@ -894,13 +940,13 @@ window.STATE =
     },
     {
       "id": "03",
-      "title": "Новый чат: freshness, inspect и handoff",
-      "requirements": ["R03", "R04", "R05", "R07", "R08", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D05", "D08", "D09", "D10", "D11"],
-      "blockedBy": ["01Y"],
-      "wave": 10,
+      "title": "Continuity, freshness, inspect, history и handoff",
+      "requirements": ["R03-R05", "R07-R16", "R17i", "R18i", "R22-R44", "R47", "R51", "R53", "R67-R82", "R91", "R97", "R100", "D05", "D08-D11", "D27", "D28"],
+      "blockedBy": ["01Z"],
+      "wave": 12,
       "zone": ["scripts/lib/continuity/", "scripts/tests/continuity/"],
-      "status": "in-progress",
-      "startedAt": "2026-08-17T15:42:57.515+03:00",
+      "status": "pending",
+      "candidateStartedAt": "2026-08-17T15:42:57.515+03:00",
       "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
       "retries": 0,
       "repairs": 0,
@@ -912,17 +958,18 @@ window.STATE =
         "blockedAt": "2026-08-16T01:44:23+03:00",
         "blockerId": "D05",
         "blocker": "inspect-v1 envelope не имел required structured fields, а v2 history --subject не делегировался continuity для linked history"
-      }
+      },
+      "candidateDisposition": "Uncommitted T03 bytes are preserved as candidate input; successor acceptance includes public handoff/rebuild, closure-preserving drill-down, filters, freshness axes and zero partial stdout."
     },
     {
       "id": "04",
-      "title": "Безопасные Graphify observation и query",
-      "requirements": ["R09", "R13", "R17i", "R18i", "D06", "D10", "D11"],
-      "blockedBy": ["01Y"],
-      "wave": 10,
+      "title": "Опциональная совместимость с Graphify",
+      "requirements": ["R09", "R13", "R17i", "R18i", "R21", "R63", "R65", "R80", "R82-R91", "R97", "R98", "D06", "D10", "D11", "D24", "D25", "D28"],
+      "blockedBy": ["01Z"],
+      "wave": 12,
       "zone": ["scripts/lib/graphify/", "scripts/tests/graphify/"],
-      "status": "in-progress",
-      "startedAt": "2026-08-17T15:42:57.515+03:00",
+      "status": "pending",
+      "candidateStartedAt": "2026-08-17T15:42:57.515+03:00",
       "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
       "retries": 0,
       "repairs": 0,
@@ -934,18 +981,32 @@ window.STATE =
         "blockedAt": "2026-08-16T01:44:23+03:00",
         "blockerId": "D06",
         "blocker": "core CLI отклонял --graph/--timeout-ms/-- delimiter и не мог передать bounded argv contract Graphify adapter без workaround"
-      }
+      },
+      "candidateDisposition": "Uncommitted T04 bytes are preserved as candidate input; Graphify stays optional and non-authoritative, with graph.json-only snapshots, exact operation argv, counts, producer/CLI version separation, stamp side-effect detection and absent/poisoned PATH equivalence."
     },
     {
       "id": "05",
-      "title": "Обоснование, контракт Skill/пакета и полная проверка",
-      "requirements": ["R01", "R02", "R03", "R09", "R10", "R11", "R13", "R14", "R17i", "R18i", "D07", "D08", "D09", "D10", "D11", "D21"],
+      "title": "Skill docs, package contract, examples и schemas",
+      "requirements": ["R01-R03", "R09-R14", "R17i", "R18i", "R21", "R43", "R65", "R72", "R83-R85", "R93", "R94", "R100", "D07-D11", "D21", "D23-D25", "D27"],
       "blockedBy": ["02", "03", "04"],
-      "wave": 12,
+      "wave": 13,
       "zone": ["SKILL.md", "references docs", "README.md", "SECURITY.md", "examples/", "package contract"],
       "status": "pending",
       "retries": 0,
       "repairs": 0
+    },
+    {
+      "id": "06",
+      "title": "Final integration, independent review и security review",
+      "requirements": ["R19-R21", "R38", "R42", "R45", "R46", "R53", "R57-R65", "R72", "R75", "R83", "R85", "R94-R103", "D12", "D23", "D26", "D28"],
+      "blockedBy": ["05"],
+      "wave": 14,
+      "zone": ["read-only final suite and review evidence"],
+      "status": "pending",
+      "implementationAccepted": false,
+      "securityAccepted": false,
+      "userAccepted": false,
+      "acceptance": "Run all registered suites and OS-applicable gates, report found/executed/passed/failed/skipped, obtain independent and security reviews, enumerate limitations and leave user acceptance pending."
     }
   ],
   "singlePass": null,
@@ -1009,21 +1070,41 @@ window.STATE =
       "reason": "T02 prerequisite discovery proved accepted heterogeneous legacyImports[maxItems=50] cannot represent one mandatory migration receipt plus all 50 records from a valid v1 checkpoint. D21 adds T02A to split the disposable projection into one receipt singleton and 0..50 records across exactly three upstream-owned paths; no event family/epoch/global-bound change, and active T03/T04 remain unaffected",
       "from": { "ticketRecords": 13, "waves": 11 },
       "to": { "ticketRecords": 14, "waves": 12 }
+    },
+    {
+      "at": "2026-08-17T17:33:10.066+03:00",
+      "reason": "The 2026-08-17 production brief and standalone-core clarification add the T01Z bounded successor/security oracle and T06 finite final review; T02A/T03/T04 uncommitted bytes remain candidate inputs under new acceptance, and prior file-level coverage cannot certify the successor contract.",
+      "from": { "ticketRecords": 14, "waves": 12 },
+      "to": { "ticketRecords": 16, "waves": 14 },
+      "coverageReset": "pending independent G2",
+      "userAcceptance": "pending"
     }
   ],
-  "tests": { "passed": 23, "failed": 0 },
+  "tests": {
+    "historicalFileRunner": { "filesReportedPassed": 23, "filesReportedFailed": 0 },
+    "registeredCases": 0,
+    "caseSummary": null,
+    "status": "unverified",
+    "warning": "Historical runner counted files, registered zero node:test cases, stopped on first failure and emitted no found/executed/passed/failed/skipped case summary; it cannot certify the successor plan."
+  },
   "debt": { "placeholders": [], "assumptions": [], "emptyEnv": [] },
   "additions": [],
   "coverage": {
-    "status": "passed",
-    "found": 15,
-    "fixed": 15,
-    "deferred": 0,
-    "passes": [
-      { "findings": 13, "result": "spec rewritten for missing and half-covered contracts" },
-      { "findings": 2, "result": "feedback lessons and goal-level failure model added" },
-      { "findings": 0, "result": "independent checker reported no discrepancies" }
-    ]
+    "status": "pending",
+    "requiredInputs": [".autopilot/truthful-graphify-memory/2026-08-17-brief.md", ".autopilot/truthful-graphify-memory/spec.md"],
+    "independentChecker": "pending",
+    "historical": {
+      "status": "passed for superseded 2026-08-15 planning surface only",
+      "found": 15,
+      "fixed": 15,
+      "deferred": 0,
+      "passes": [
+        { "findings": 13, "result": "spec rewritten for missing and half-covered contracts" },
+        { "findings": 2, "result": "feedback lessons and goal-level failure model added" },
+        { "findings": 0, "result": "independent checker reported no discrepancies" }
+      ]
+    }
   },
-  "blind": null
+  "blind": null,
+  "userAcceptance": "pending"
 }

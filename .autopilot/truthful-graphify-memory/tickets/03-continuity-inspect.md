@@ -1,16 +1,41 @@
-# 03 — Fresh-chat continuity, freshness, inspect and bounded handoffs
+# 03 — Fresh-chat continuity, four-axis freshness, public handoff and drill-down
 
-**Требования:** R03, R04, R05, R07, R08, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D05, D08, D09, D10, D11
-**Blocked by:** 01Y (и тем самым accepted 01/01U; failed 01R/01S/01T/01V/01W/01X не являются dependency)
-**Волна:** 10
-**Status:** in-progress
-**Started:** `2026-08-17T15:42:57.515+03:00`
-**Unblocked by:** T01Y `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`
+**Требования:** R03–R05, R07–R16, R17i, R18i, R22–R44, R47, R51, R53, R67–R82, R91, R97, R100, D05, D08–D11, D27, D28
+**Blocked by:** 01Z (historical 01/01U/01Y readable; failed 01R–01X не dependency)
+**Волна:** 12
+**Status:** pending (preserved candidate-WIP; successor acceptance not started)
+**Candidate started:** `2026-08-17T15:42:57.515+03:00`
+**Historical baseline:** T01Y `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`; successor waits for T01Z
 **Зона:** `.codex/skills/project-memory/scripts/lib/continuity/` · `.codex/skills/project-memory/scripts/tests/continuity/`
 
 ## Retry contract и точные seams
 
 Это новый запуск с нуля после reviewed T01Y, а не продолжение заблокированной wave-2 попытки или failed T01R/T01S/T01T/T01V/T01W/T01X. Исполнитель сначала проверяет current accepted T01+T01U+T01Y baseline и использует D05/D08–D11/D13/D17: closed `inspect-v1.schema.json`; T03 строит только typed v2 `coordinator|handoff` branches с `store.schemaVersion=2`, required explicit finalGoal property, semantic attention/feedback/handoff conditionals, full handoff detail и locators для every emitted handoff evidence summary. После schema validation и до любого emission он обязан вызвать exact shared pure `domain-v2.validateInspectSemantics(view)`; local substitute запрещён. V2 `history --subject` приходит через production-default `handleInspectCommand({...context,operation:"history"},[])`; core `continuityCommandHandler` — dispatch-only injection, а T01Y fake proves exact routing/sentinel без renderer/filesystem и не закрепляет seeded stub status/message. V1 raw inspect/history и additive v1 `inspect --json` целиком остаются в frozen T01Y `legacy-v1` renderer с v1-specific permissive refs и никогда не маршрутизируются в continuity. Запрещены local/shadow inspect schema, local semantic validator, direct top-level event filter, CLI/core edit или narrative fallback при schema/semantic mismatch. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+
+## Amendment 2026-08-17 — authoritative successor acceptance
+
+Текущие continuity files являются candidate input: они не прошли fresh review,
+работали по inspect-v1 и уже сделали historical core stub assertion red. После T01Z
+исполнитель reconciles их без reset/delete с inspectVersion 2 и CLI contract v2.
+
+Обязательные paths:
+
+- one-command coordinator orientation и отдельный top-level `handoff` command;
+- exact public Result execution/verification/acceptance plus four freshness axes;
+- filters goal/criterion/task/attempt/actor/status/evidence select seed then restore
+  minimal closure; requested object never disappears;
+- entity-generic drill-down; evidence always retains criterion→task→goal;
+- attention contains partial/unknown/expired, failures/root causes/impact/unchanged,
+  rejection/needs_changes, blockers, conflicts, lessons, actors, next actions and
+  prohibited/disproved approaches;
+- bounded handoff has one full assignment, linked entities/evidence locators and no
+  unrelated history/raw payload/secrets; subagent report cannot self-accept/verify;
+- live context captured once; commit/worktree/evidence/source axes aggregate with
+  known stale precedence and historical PASS → expired/stale;
+- text/JSON output buffered atomically: semantic/schema/filter/error emits zero
+  partial stdout and stable exit; no read-time rebuild/network/background;
+- registered nonempty `continuity` cases report full counts and mutation-sensitive
+  closure/output oracles. Historical candidate tests alone are not acceptance.
 
 ## Что должно заработать
 

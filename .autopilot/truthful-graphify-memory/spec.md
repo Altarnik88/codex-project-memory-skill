@@ -1,5 +1,12 @@
 # Спецификация: правдивая долговременная память проекта v2
 
+> **Статус документа после brief 2026-08-17.** Разделы v2 ниже сохраняют
+> исторический контракт и evidence принятых/проваленных тасков T01–T01Y; они не
+> являются пользовательским принятием и не покрывают новый brief. Авторитетный
+> successor contract для оставшейся работы находится в конце документа в разделе
+> «Amendment 2026-08-17». При несовместимости successor имеет приоритет только для
+> новых событий/CLI views; сохранённые v1/v2 bytes не переинтерпретируются.
+
 ## Задача
 
 Новый чат, координатор и субагент должны получать одну и ту же ограниченную карту проекта: конечную цель, критерии качества, текущие таски, владельцев и попытки, а также честную историю провалов, блокеров и пользовательского неприятия. Сегодня v1 безопасно хранит полные снимки и хорошо обнаруживает drift, но свободные строки `status` и общие массивы не позволяют машинно отличить «код написан» от «проверка пройдена», «пользователь принял» от «агент так решил» и «когда-то было PASS» от «проверено сейчас».
@@ -771,3 +778,385 @@ MIGRATION: ordered bootstrap + singleton receipt + 0..50 bounded legacy records 
 RECOVERY: T01R/T01S/T01T/T01V/T01W/T01X are failed evidence; accepted T01U owns one all-event lineage fixture; T01Y owns the ten-path executable core/schema/I-O truth matrix plus inherited D15–D19 and only D20 mutation-sensitive retained in-lock marker oracle; T02A owns the D21 projection-capacity prerequisite before T02 while T03/T04 remain active
 VERIFY: rationale + v1 regression + schemas/transitions/fold/migration/startup/freshness/security/Graphify tests
 ```
+
+---
+
+# Amendment 2026-08-17 — production successor contract
+
+## Статус, scope и version boundary
+
+Этот amendment покрывает `2026-08-17-brief.md` и уточнение, что Project Memory
+обязан полностью работать без Graphify. Он не принимает и не отменяет историю:
+
+- T01, T01U и T01Y имеют только process-acceptance evidence своих ограниченных
+  v2 scopes; security review и user acceptance отсутствуют;
+- T01R, T01S, T01T, T01V, T01W и T01X остаются terminal failed evidence;
+- bytes T02A, T03 и T04 — непринятый candidate-WIP; их старые критерии не
+  являются acceptance нового brief и WIP нельзя reset/delete;
+- G2 amendment остаётся `pending`: его делает независимый reader только по
+  `2026-08-17-brief.md` + `spec.md`, без manifest/chat.
+
+Exact Result/Conflict entities, actor `external_source` и новые enums несовместимы
+с v2 projection/inspect shape, поэтому новый contract явно версионирован:
+
+```text
+journal schemaVersion=3; projectionVersion=3; inspectVersion=2;
+cliContractVersion=2; GraphifyReceiptVersion=2; MigrationReceiptVersion=2
+```
+
+V1/v2 stores остаются read-only совместимыми и мигрируют только explicit
+`migrate --to 3`; existing bytes/status не получают нового смысла по inference.
+
+## Full + deep self-briefing
+
+Факты о пользователе не придуманы; secrets/placeholders отсутствуют. Craft
+decisions помечены `ASSUMPTION`:
+
+1. **ASSUMPTION:** incompatible public truth contract получает schemaVersion 3,
+   а historical v2 остаётся читаемым baseline без user acceptance.
+2. **ASSUMPTION:** authoritative writer принимает bounded JSON text/bytes;
+   object convenience разрешён только module-owned internal code.
+3. **ASSUMPTION:** unknown Graphify version допускает bounded observation с
+   limitation, но query/path/explain запрещены до verified capability.
+4. **ASSUMPTION:** portability доказывает Windows/macOS/Linux CI; локально
+   неприменимый junction/crash/process-tree case — counted SKIP, не PASS.
+5. **ASSUMPTION:** user acceptance остаётся `pending` до final evidence report.
+
+Premortem routes: unbounded snapshot → T01Z; false-green harness → T01Z/T06;
+lossless migration → T02A/T02; Graphify sidecars/stamp/authority → T04;
+cross-platform overclaim → T06. Ни один finding не снимает requirement.
+
+## Successor truth model
+
+### Exact enums and entities
+
+```text
+ExecutionStatusV1 = planned | in_progress | succeeded | failed | blocked |
+                    partial | unknown | superseded
+VerificationStatusV1 = unverified | passed | failed | inconclusive | expired
+UserAcceptanceStatusV1 = pending | accepted | rejected | needs_changes
+FreshnessStatusV1 = fresh | stale | unknown | not_applicable
+ActorKindV1 = user | coordinator | subagent | tool | migration | external_source
+```
+
+Internal v2 lifecycle strings видны только в legacy view. `succeeded` записывается
+только при current authorizing evidence для всех active criteria. Поздний drift не
+переписывает execution: view честно показывает `succeeded` вместе с
+`verification=expired` и/или freshness=`stale`.
+
+Projection v3 содержит адресуемые Project, Goal, Criterion, Task, Attempt, Result,
+Evidence, Failure, Feedback, Decision, Claim, Conflict, Lesson, Handoff,
+MigrationReceipt и GraphifyReceipt. Required closure:
+
+```text
+Goal -> Criterion -> Task -> Attempt -> Result -> Evidence -> Feedback
+     -> Lesson -> NextAction
+```
+
+`ResultV1` — closed object:
+
+```text
+resultId, goalId, criterionIds[], taskId, attemptId, actor,
+expected, actual, execution, verification, acceptance,
+evidenceIds[], verificationMethod, verifiedAt?,
+context {commit,worktree,sourceRefs[]}, failureId?, blockerReason?, impact,
+lessonId?, nextActionId?, relatedEntityIds[], derivedFromEventIds[]
+```
+
+Failure различает confirmed/hypothesis/unknown root cause и хранит symptom,
+impact, unchanged. Conflict хранит обе/all Claim IDs и evidence обеих сторон;
+recency/authority/retrieval miss его не разрешают.
+
+### Authority, evidence and freshness
+
+| Actor | Может | Не может авторизовать |
+|---|---|---|
+| `user` | final goal, feedback, acceptance, correction | tool/source observation без evidence |
+| `coordinator` | plan, task/result, verified handoff decision | user acceptance от своего имени |
+| `subagent` | attempt/handoff report draft | своё принятие или independent verification |
+| `tool` | bounded observation/evidence draft | acceptance или success сам по себе |
+| `migration` | imports и MigrationReceipt | inferred legacy success/acceptance/freshness |
+| `external_source` | cited claim/evidence provenance | journal permission или execution status |
+
+Independent verification требует verifier actor/run, отличный от owner/run attempt.
+`EvidenceV1` хранит kind, source, expected, actual, observedAt, actor, verifier,
+method, outcome, criterionIds, taskId, commit/worktree context, sourceRefs,
+freshnessPolicy, limitations, authorizing и derived events. Graphify всегда
+`authorizing=false`. Missing → unverified; failed → failed; mixed/unreproducible →
+inconclusive; ранее passing, но expired/stale → expired.
+
+Freshness имеет независимые `commit|worktree|evidence|source|aggregate` поля.
+Любой known stale → stale; иначе любой unknown → unknown; иначе хотя бы один fresh
+→ fresh; только все not_applicable дают not_applicable. Known HEAD mismatch
+остаётся stale при partial/unknown Git status.
+
+## Event journal v3 and D22 bounded mutation boundary
+
+Closed event registry, с exact parity schema/runtime/reducer/templates/docs/tests:
+
+```text
+project.initialized
+goal.declared | goal.status_changed
+criterion.declared | criterion.status_changed
+task.planned | task.status_changed
+attempt.started | attempt.finished
+result.recorded | result.superseded
+evidence.recorded | evidence.reverified
+failure.recorded
+feedback.recorded | feedback.corrected
+decision.recorded | decision.revised
+claim.asserted | claim.disputed | claim.superseded | claim.retracted
+conflict.recorded | conflict.resolved
+lesson.recorded
+handoff.created | handoff.reported | handoff.accepted | handoff.rejected |
+handoff.cancelled
+migration.receipt_recorded
+graphify.receipt_recorded
+```
+
+Journal line — LF-terminated JCS JSON event with sequence, deterministic eventId,
+previous hash и SHA-256 event hash. Duplicate event/key, unsafe integer,
+float/non-finite, unknown field, invalid UTF-8/NFC/control, gap/reorder/omit/substitute
+или incompatible version fail closed.
+
+Authoritative seam:
+
+```text
+appendV3(root, jsonTextOrBytes) -> CommitReceipt
+```
+
+Порядок: arity/type without property reads → initial marker authority **before any
+input read** → only primitive string/copied Uint8Array (unbranded object/Proxy/
+accessor reject without property reads) → primitive length + UTF-8 cap ≤64 KiB →
+iterative lexical pre-scan for depth/items/tokens/string bytes/duplicate keys/
+Unicode/safe integers → JSON.parse only after caps → iterative module-owned
+freeze/brand/JCS → second marker check → openStore/owned lock → retained in-lock
+check → stateful transition/hash/append/fsync/projection install using only branded
+snapshot. No unbounded stringify/deep clone. Replay uses the same bounded line
+capture/prescan/parse/freeze/brand; epoch journal cap stays finite (8 MiB here).
+
+No-effect compares bytes and identities of journal, projection, lock/temp, relevant
+Git administration, worktree and external sentinel. Removing/moving each guard
+must make its fixture red. Claims cover only executed module-owned surface;
+unsupported OS cases are counted SKIP with reason. Authoritative bytes boundary
+executes no caller object code. Concurrent writer/reader, lock race, stale/unowned
+lock and crash-before/after-fsync/rename are explicit cases. Delete/rebuild projection
+must yield canonical-equivalent bytes from journal only.
+
+## CLI v2, continuity and filters
+
+Mandatory executable top-level commands:
+
+```text
+init | record | inspect | history | handoff | validate | doctor | rebuild |
+migrate | graphify
+```
+
+`handoff` не прячется только за inspect flag. `rebuild [--dry-run]` replay-ит до
+write и никогда не меняет journal. Potential mutators support `--dry-run` with
+proven no-effect. Shared filters for `inspect|history|handoff`:
+
+```text
+--goal <id> --criterion <id> --task <id> --attempt <id>
+--actor <ActorKindV1> --status <exact-enum> --evidence <id>
+```
+
+Filter выбирает seed и восстанавливает minimum typed closure; requested entity не
+исчезает. Evidence drill-down всегда сохраняет evidence→criterion→task→goal.
+Coordinator view одной командой возвращает goal, criteria, verified/unverified/
+expired/stale work, failures, rejection/needs_changes, blockers, conflicts, active
+tasks, actors, next actions и prohibited/disproved approaches. Handoff содержит
+один full assignment с linked goal/criteria/task/attempt/evidence/failures/lessons,
+allowed paths и prohibited actions; unrelated history исключён.
+
+Text и JSON имеют bounded deterministic ordering. Exit codes: `0 success`,
+`2 usage/schema/transition`, `3 integrity/corruption/path/lock`, `4 optional
+external adapter`, `5 incompatible version`. Output сначала собирается в bounded
+buffer; error/timeout/output-cap даёт **zero partial stdout** и bounded redacted
+stderr. Исторический Graphify truncated-output test superseded: cap breach теперь
+error, не partial success. Нет hidden network/install/daemon/watch/background или
+read-time repair. Renderer не печатает bare “готово”, “исправлено”, “совместимо”,
+“безопасно” или PASS без current evidence.
+
+## Migration v1/v2 -> v3
+
+`migrate --to 3 [--dry-run|--resume|--rollback]`:
+
+- source v1/v2 bytes не меняются; archives byte-identical и hashed;
+- preflight validates source journal/projection/identity/bounds before marker/lock;
+- deterministic import IDs derive from source version + raw hash + record index;
+- MigrationReceiptV2 — singleton отдельно от imported domain records;
+- receipt хранит versions, hashes, counts, ordered source IDs, deterministic target
+  IDs, phase, verification и limitations;
+- legacy status/checkedAt импортируется unverified/unknown, без inference;
+- marker phases support explicit resume и только safe early rollback;
+- repeated completed migration returns idempotent already-migrated zero-write result;
+- unsupported/inconsistent layout fail clearly and mutation-sensitively;
+- replay equals installed projection; mapping verifies count/order/meaning, включая
+  exact 50-record capacity и 51st-record refusal.
+
+T02A D21 candidate сначала проходит fresh review по amendment; его bytes могут
+быть reused, старый focused PASS не является acceptance.
+
+## GraphifyReceiptV2 — strict optional adapter
+
+### Standalone core and verified upstream
+
+Graphify никогда не import-ится core, не является dependency и вызывается только
+explicit `graphify`. Absent CLI и poisoned PATH обязаны давать эквивалентные
+exit/output/store effects для всех ordinary Project Memory commands. Init, record,
+validate, rebuild, migrate, inspect и handoff работают без Graphify/graph.
+
+Receipt/query output orientation-only: не ставит execution/verification/acceptance/
+freshness, не авторизует succeeded, не пишет Project Memory и не является sole
+durable evidence.
+
+Official latest recheck 2026-08-17: Graphify `v0.9.45`, commit
+`0738af373af9cf5c95f862cc5f3327fd96b4ea23`, PyPI `graphifyy` 0.9.45. Это
+version-qualified research evidence. Capability matrix не hard-coded навсегда:
+unknown version разрешает bounded observe с `unknown_version`, а query/path/explain
+exit 4 до verified argv contract. No install/update/check-update/watch/hooks/daemon/
+extract.
+
+Observation читает только selected in-repo `graph.json` (default
+`graphify-out/graph.json`) как regular one-link non-reparse file. Same descriptor
+open/fstat/read/fstat, SHA-256 и cap 64 MiB. Bounded streaming tokenizer не хранит
+node/edge text: считает top-level nodes и `links` либо legacy `edges`, извлекает
+bounded `built_at_commit`. Receipt:
+
+```text
+GraphifyReceiptV2 {
+  receiptId, receiptVersion=2, state,
+  cliVersion:string|null, producerVersion:string|null,
+  graphPath, byteSize?, rawSha256?, nodesCount?,
+  edgeKind?:links|edges, edgeCount?, builtAtCommit?,
+  repositoryHead, workspaceDirty, observedAt,
+  orientationOnly:true, authorizesTruth:false, limitations[]
+}
+```
+
+Installed CLI version не равен producer version. Если graph не доказывает producer,
+`producerVersion=null` и mandatory `producer_version_unknown`. Другие mandatory
+limitations по факту: dirty workspace, unknown graph completeness, unknown semantic
+extraction completeness, custom root, unknown version, alignment-not-truth.
+`built_at_commit==HEAD` — только alignment, не freshness/truth.
+
+### Operation-specific runner and stamp effects
+
+Verified v0.9.45 validators:
+
+```text
+query <one-question> [--dfs] [--context <bounded>] [--budget <bounded-int>]
+path <source> <target> [--directed|--undirected]
+explain <one-node>
+```
+
+Generic passthrough forbidden; `path` requires source+target. Чтобы default boundary
+читал только graph.json и `explain` не подхватил `.graphify_learning.json`/sources,
+runner копирует только validated graph bytes в identity-checked module-owned temp
+directory и указывает этот snapshot; sidecars не копируются.
+
+Spawn: argv array, `shell:false`, exact arg caps, timeout, 64 KiB stdout/stderr,
+trusted process-tree termination, minimal allowlisted env,
+`GRAPHIFY_QUERY_LOG_DISABLE=1`; credential-like argv rejects, provider credentials/
+full env absent. Output bounded and secret-redacted before emission; raw/query text
+never durable. Cap breach kills tree, returns exit 4 and emits zero partial stdout.
+
+Pre/post snapshot отслеживает isolated
+`<graph-parent>/cache/last_query_stamp`: absent/present, bytes/hash/identity/size/time.
+Created/changed/deleted/unchanged reported. При mutation результат имеет
+`filesystemPure=false`, даже если original graph tree unchanged. Cleanup is
+ownership-safe; cleanup failure reported. Durable claim требует fresh source и
+canonical Project Memory evidence.
+
+## Progressive-disclosure package
+
+`SKILL.md` содержит только exact trigger, purpose, mandatory workflow, key
+constraints и routing. Details live exactly in:
+
+```text
+references/architecture.md
+references/truth-model.md
+references/event-contract.md
+references/freshness.md
+references/continuity.md
+references/migration.md
+references/graphify.md
+references/cli.md
+references/security.md
+```
+
+Ship only necessary scripts, schemas, templates, fixtures, examples and
+`agents/openai.yaml`. No extra Skill README/CHANGELOG or copied Autopilot research.
+Machine registry generates/checks enum/event/CLI/test/doc parity. Package inventory
+rejects runtime `.codex/project-memory/`, secrets, logs, private absolute paths and
+Graphify payloads.
+
+## D23/D26 finite registered verification
+
+Historical harness observation is not acceptance: 28 test files + one inline
+legacy path registered 0 `node:test` cases, reported files instead of cases, had no
+found/executed/skipped accounting and stopped on first failure. Successor exposes a
+finite case registry or true registered `node:test` cases in suites:
+
+```text
+core | journal-races | migration | continuity | graphify | package
+```
+
+Every case has stable ID, requirement IDs, platform tags and mutation oracle.
+Runner continues after isolated failures and always emits `found, executed, passed,
+failed, skipped, skipReasons[]`. Zero found/executed, missing/empty suite, absent
+migration suite, duplicate ID or unreported skip is failure. File-level PASS is not
+a test result.
+
+Cases cover all R95–R98 items: corruption/order/omission, IDs/JCS/parity, result
+axes/evidence gate, conflicts/adverse retention, delete/rebuild, concurrency/locks/
+crashes, migration repeat/rollback, invalid actor/malformed/accessor-TOCTOU,
+traversal/link/oversize, Graphify counts/version/timeout/tree kill/secrets/stamp/no
+writes, handoff closure and output atomicity.
+
+Windows/macOS/Linux CI runs applicable cases. Junction/reparse is Windows-specific;
+symlink/hardlink/crash/process-tree where supported. Unavailable capability is a
+counted SKIP with exact reason and leaves acceptance unproven until another current
+platform run supplies evidence. Absent/poisoned-PATH Graphify equivalence mandatory.
+
+## Successor seams, ownership and acceptance routing
+
+| Module | Public seam | Hidden authority | Ticket |
+|---|---|---|---|
+| `core/input-v3` | public text/bytes capture; internal branded value | lexical caps, freeze/JCS | T01Z |
+| `core/journal-v3` | `appendV3`, `replayV3`, `rebuildV3` | marker/lock/fsync/hash/identity | T01Z |
+| `core/domain-v3` | schemas/reducer/truth/authority/freshness | exact registry | T01Z |
+| `core/cli-v2` | ten commands, filters, exit/output buffer | dispatch/no network/background | T01Z |
+| `migration` | `migrateTo3`, resume, rollback, receipt validation | archives/marker/idempotence | T02A/T02 |
+| `continuity` | inspect, top-level handoff, history/drill-down | closure/live context | T03 |
+| `graphify` | observe + version-qualified operations | tokenizer/temp/runner/effects | T04 |
+| `package` | SKILL/references/examples/validator | parity/inventory | T05 |
+| `verification` | case registry + independent/security reviews | counts/status | T01Z/T06 |
+
+T02A candidate is reviewed first; T01Z owns successor core next; only then T02,
+T03 and T04 reconcile preserved candidate WIP in parallel disjoint zones. Missing
+upstream seam is BLOCKED/replan, never a shadow parser/schema/validator.
+
+`manifest.md` is the row-level acceptance matrix. Group routing:
+
+| Requirements | Tickets | Evidence gate |
+|---|---|---|
+| R19–R21 | T01Z–T06 | official-source record + runnable integrated release |
+| R22–R37 | T01Z, T03 | entity/link + fresh-chat/handoff/drill-down cases |
+| R38–R53 | T01Z, T03, T06 | truth/authority and independent verifier matrices |
+| R54–R75 | T01Z, T02A, T03, T06 | journal/replay/rebuild/no-effect/evidence/freshness |
+| R76–R82 | T01Z, T02, T03, T04 | ten CLI commands, filters, atomic output, dry-run |
+| R83–R91 | T01Z, T04, T05, T06 | standalone + version/effect/non-authority cases |
+| R92 | T02A, T02 | lossless/idempotent v1/v2→v3 migration |
+| R93–R94 | T05, T06 | exact package layout/parity/inventory |
+| R95–R103 | T01Z, T02–T06 | non-empty suites, OS evidence, reviews, final audit |
+
+## Stop condition
+
+T06 returns `complete` only if every live manifest row has current evidence, all
+required suites have nonzero found/executed and zero failure, required OS evidence
+exists, independent and security reviews are clean, package inventory is clean and
+no mandatory assertion is unknown. Otherwise exact status is `partial`, `blocked`
+or `unknown` with row/evidence gap. Backlog polish stops after DoD. User acceptance
+is separate and remains `pending` until explicit user response.

@@ -1,16 +1,48 @@
-# 04 — Bounded Graphify observation and orientation query
+# 04 — Strictly optional Graphify v0.9.45 observation and isolated orientation
 
-**Требования:** R09, R13, R17i, R18i, D06, D10, D11
-**Blocked by:** 01Y (и тем самым accepted 01/01U; failed 01R/01S/01T/01V/01W/01X не являются dependency)
-**Волна:** 10
-**Status:** in-progress
-**Started:** `2026-08-17T15:42:57.515+03:00`
-**Unblocked by:** T01Y `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`
+**Требования:** R09, R13, R17i, R18i, R21, R63, R65, R80, R82–R91, R97, R98, D06, D10, D11, D24, D25, D28
+**Blocked by:** 01Z (historical 01/01U/01Y readable; failed 01R–01X не dependency)
+**Волна:** 12
+**Status:** pending (preserved candidate-WIP; successor acceptance not started)
+**Candidate started:** `2026-08-17T15:42:57.515+03:00`
+**Historical baseline:** T01Y `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`; successor waits for T01Z
 **Зона:** `.codex/skills/project-memory/scripts/lib/graphify/` · `.codex/skills/project-memory/scripts/tests/graphify/`
 
 ## Retry contract и точные seams
 
 Это новый запуск с нуля после reviewed T01Y, а не продолжение заблокированной wave-2 попытки или failed T01R/T01S/T01T/T01V/T01W/T01X. Исполнитель сначала проверяет current accepted T01+T01U+T01Y baseline и использует D06/D08/D10–D11/D13/D17: production default `handleGraphifyCommand(context,[subcommand])`; `context.options.graph`; integer `context.options.timeoutMs` 1000–30000 с default 10000; ordered `context.options.passthrough` только после обязательного single `--` у query; canonical `GraphifyReceiptV1`. T04 сначала валидирует receipt единственной schema, затем до acceptance/emission обязан вызвать shared pure `domain-v2.validateInspectSemantics(receipt)`; local receipt semantic substitute запрещён. Core сохраняет unknown/duplicate/pre-delimiter flags fail-closed и T01Y обязан доказать exact parsed dispatch через fake command handler без filesystem/runner и без dependency на seeded stub output. T04 alone owns the injectable `GraphifyRunner` behind the default handler and may now forward opaque leading-dash graph data to it; runner никогда не попадает в core `main()` или handler context. Запрещены повторный argv parser, permissive unknown-flag fallback, shell string reconstruction или обход delimiter. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+
+## Amendment 2026-08-17 — authoritative successor acceptance
+
+Current Graphify files/tests are candidate input only. Fresh upstream review found
+blocking contract gaps: receipt could authorize truth, counts missing, producer
+version confused with CLI version, stamp mutation only warned not detected,
+`explain` can read learning/source sidecars, generic argv mismatches v0.9.45, and
+output-cap test conflicts with zero-partial-stdout. Preserve candidate bytes and
+replace those claims; do not call old 4-file suite acceptance.
+
+Required delivery:
+
+- ordinary PM commands have exact absent CLI and poisoned PATH equivalence; no
+  Graphify import/runtime dependency/startup probe;
+- official v0.9.45 commit `0738af373af9cf5c95f862cc5f3327fd96b4ea23`
+  is version-qualified; unknown version observe-only, operations exit 4;
+- observation reads only one same-descriptor in-repo regular one-link graph.json,
+  cap 64 MiB, raw hash, bounded top-level nodes and links|edges counts;
+- GraphifyReceiptV2 separates `cliVersion` and nullable `producerVersion`, requires
+  counts/mandatory limitations and is `orientationOnly:true,authorizesTruth:false`;
+- operation validators exact: query one question plus only dfs/context/budget;
+  path source+target plus directed|undirected; explain one node;
+- runner uses module-owned graph-only snapshot, no learning/source sidecars;
+- pre/post identity/hash metadata detects `cache/last_query_stamp` create/change/
+  delete and reports filesystemPure=false; original graph tree remains unchanged;
+- argv array/shell:false, arg/timeout/output caps, minimal credential-free env,
+  query-log disable and trusted child+grandchild termination;
+- credential-like argv reject; bounded output redacted; cap breach kills tree,
+  emits zero partial stdout and exit 4; no output/query/payload durable write;
+- registered graphify suite reports cases including nodes+links/edges, versions,
+  stamp, sidecar isolation, timeout/tree kill, secrets, no PM writes and PATH
+  equivalence. Real untrusted Graphify binary is not executed.
 
 ## Что должно заработать
 

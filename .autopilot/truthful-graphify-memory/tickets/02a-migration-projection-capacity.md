@@ -1,6 +1,6 @@
 # 02A — Bounded migration receipt and 50-record projection capacity
 
-**Требования:** R02, R10, R13, R17i, R18i, D21
+**Требования:** R02, R10, R13, R17i, R18i, R56, R92, R96, R98, D21, D28
 **Blocked by:** 01Y
 **Волна:** 10
 **Status:** pending
@@ -11,6 +11,19 @@
 Fresh synthetic public v1 checkpoint с 50 `activeWork` records является валидным и не truncated. Accepted T01Y fold принимает обязательный `migration.v1_imported` receipt + 49 records, но receipt + 50 records отклоняет `projection collection exceeds the schema bound`: heterogeneous `legacyImports[maxItems=50]` ошибочно расходует один record slot на receipt. T02 не может исправить это в migration-owned zone, повышать global bounds, терять пятидесятую запись или обходить fold/schema.
 
 D21 разделяет receipt и records только в disposable projection: `legacyImportReceipt = MigrationReceiptState|null`, `legacyImports = LegacyImport[0..50]`. Journal event union, payloads, sequence, epoch, archive bytes/digests, `migration.v1_imported` sequence 2 и `migration.v1_records_imported` chunks остаются byte/semantic-compatible. Existing journals replay; old `CURRENT.json` может стать `stale|invalid` и восстанавливается только существующим authorized projection rebuild/checkpoint path. Нового event family, нового epoch, unbounded collection или active T03/T04 path нет.
+
+## Amendment 2026-08-17 — candidate disposition
+
+Три owned implementation paths уже содержат непринятый candidate и focused
+RED→GREEN evidence, записанные в state. Это не current acceptance: fresh review не
+выполнен, core suite был red из-за concurrent T03 candidate, security/user
+acceptance false. Bytes сохраняются без reset/delete и проверяются заново.
+
+Этот ticket остаётся узким v2 projection-capacity prerequisite перед T01Z. Он не
+изобретает v3 contract: после fresh review/commit T01Z использует его как readable
+legacy/migration baseline. Acceptance требует независимого diff/schema/domain
+review, mutation-sensitive 0/49/50/51 fixture, deterministic rebuild, exact
+three-path scope и явного отчёта, что unrelated T03/T04 WIP не стало PASS.
 
 ## Что должно заработать
 

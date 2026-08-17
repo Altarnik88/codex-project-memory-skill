@@ -1,14 +1,49 @@
-# 05 — Audited rationale, Skill/package contract and final verification
+# 05 — Progressive-disclosure Skill/package contract and audited rationale
 
-**Требования:** R01, R02, R03, R09, R10, R11, R13, R14, R17i, R18i, D07, D08, D09, D10, D11, D21
+**Требования:** R01–R03, R09–R14, R17i, R18i, R21, R43, R65, R72, R83–R85, R93, R94, R100, D07–D11, D21, D23–D25, D27
 **Blocked by:** 02, 03, 04
-**Волна:** 12
+**Волна:** 13
 **Status:** pending
 **Зона:** `.codex/skills/project-memory/SKILL.md` · `.codex/skills/project-memory/references/schema.md` · `.codex/skills/project-memory/references/security-workflow.md` · `.codex/skills/project-memory/references/v2-design-rationale.md` · `.codex/skills/project-memory/agents/openai.yaml` · `README.md` · `SECURITY.md` · `examples/` · `.graphifyignore` · `scripts/validate-package.mjs` · `package.json` · `package-lock.json`
 
 ## Что должно заработать
 
 Canonical Skill/package объясняет и демонстрирует только реально реализованный v2: startup/handoff protocol, four truth axes, adverse outcomes, migration recovery и bounded Graphify boundary. Primary-source rationale сравнивает альтернативы и показывает, почему выбранный дизайн выигрывает. Package validator связывает schemas/templates/docs/examples/tests; полный check/audit даёт финальный release verdict без переупаковки Autopilot research в runtime.
+
+## Amendment 2026-08-17 — authoritative successor acceptance
+
+Docs describe actual v3 successor plus read-only v1/v2 compatibility; historical
+v2 claims stay labelled. T05 no longer owns final independent/security acceptance
+or OS matrix—that is read-only T06.
+
+Skill layout is exact:
+
+```text
+SKILL.md (trigger, purpose, mandatory workflow, key constraints, routing only)
+references/architecture.md
+references/truth-model.md
+references/event-contract.md
+references/freshness.md
+references/continuity.md
+references/migration.md
+references/graphify.md
+references/cli.md
+references/security.md
+```
+
+No extra README/CHANGELOG inside Skill and no duplicated manual contract. Machine
+registry/package validator checks event/entity/enum/CLI/suite/docs/template parity,
+required files and exact inventory. Synthetic examples cover partial/unknown,
+expired evidence, rejected/needs_changes, conflict, migration receipt and handoff.
+Runtime store/private path/secret/raw log/Graphify payload/package data is rejected.
+
+Graphify docs say standalone-first, orientation-only and absent/poisoned-PATH
+equivalence; cite version-qualified v0.9.45/commit/PyPI/license evidence, separate
+CLI vs producer version, required counts/limitations, isolated graph-only runner,
+stamp detection and zero-partial-output. Unknown version is not compatibility PASS.
+
+Package suite registers nonzero cases and reports full case counts. T05 runs its
+owned validation/check/audit, but only T06 may issue integrated final status.
 
 ## Из брифа, дословно
 

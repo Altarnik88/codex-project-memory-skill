@@ -1,6 +1,10 @@
 # Интерфейсы: Project Memory v2
 
-**Ярус:** T2 · **записей тасков:** 14 (3 done, 6 failed, 2 in-progress, 3 pending) · **волны:** 12
+**Ярус:** T3 · **записей тасков:** 16 (3 done, 6 failed, 7 pending; T02A/T03/T04 candidate-WIP не принят) · **волны:** 14
+
+> Amendment 2026-08-17 имеет приоритет для незавершённой работы. Исторические
+> T01–T01Y seams ниже сохраняются как evidence; они не являются successor/user
+> acceptance. Авторитетные новые seams и ownership находятся в последнем разделе.
 
 Этот файл обязателен для каждого исполнителя. Таск не расширяет контракт и не редактирует чужую зону. Отсутствующая зависимость, несовместимый seam или потребность изменить shared-файл возвращается координатору как `BLOCKED`; исполнитель не устанавливает package, не обходит контракт и не «чинит заодно» соседнюю зону.
 
@@ -15,7 +19,7 @@
 | `render` | text and inspect JSON projections | `renderText(state,live)`, `renderInspectV1(state,live)` | stable ordering, warnings, truthfulness language |
 | `graphify-adapter` | bounded observation and allowlisted subprocess query | `observe(options) -> Receipt`, `query(options) -> OrientationResult` | env filtering, timeout/caps, tolerant top-level probe |
 
-Основной end-to-end seam — публичный CLI в synthetic Git repositories. Accepted implementation baselines: T01 core (`36ad329`), sole-file T01U fixture (`230646bfddcfb706527710883a0478228bce4ffa`) и exact-ten T01Y core truth closure (`4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`). T01R, T01S, T01T, T01V, T01W и T01X terminal failed и не создали core implementation commits. T01Y принят процессом после двух wholly fresh CLEAN reviews, finite gates и exact-ten commit; security/user acceptance остаются false. Core имеет ровно три downstream dispatch injections: `migrationCommandHandler`, `continuityCommandHandler`, `graphifyCommandHandler`; production defaults — соответственно out-of-zone `handleMigrationCommand`, `handleInspectCommand`, `handleGraphifyCommand`. Ни public `io`, ни handler context не содержит caller-controlled filesystem/freshness authority, migration engine, continuity renderer, `GraphifyRunner`, process, shell или network seam. Wave 10 теперь содержит prerequisite T02A pending рядом с unaffected active T03/T04; T02 pending в wave 11 до accepted T02A. Actual live freshness и `inspect/history` rendering/observations принадлежат T03, а T04 один владеет injectable `GraphifyRunner` **за** default handler. Test aggregation создан T01 и не редактируется; accepted T01U all-event fixture остаётся вне ten-path zone.
+Основной historical end-to-end seam — публичный v2 CLI в synthetic Git repositories. Process baselines: T01 core (`36ad329`), sole-file T01U fixture (`230646bfddcfb706527710883a0478228bce4ffa`) и exact-ten T01Y closure (`4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`). T01R/T01S/T01T/T01V/T01W/T01X terminal failed. T01Y security/user acceptance false. Новый brief требует T02A fresh acceptance, затем T01Z successor contract; preserved T03/T04 WIP paused as candidate input until T01Z. Historical three-handler v2 seam remains readable compatibility input, not a limit on the versioned successor CLI.
 
 ## Стек и версии
 
@@ -50,7 +54,13 @@ node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite contin
 node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite graphify
 ```
 
-Aggregator рекурсивно открывает `.codex/skills/project-memory/scripts/tests/<suite>/*.test.mjs`; неизвестный/пустой suite отклоняется. T01Y выполнил требуемые focused review exports и каждый finite gate один раз: core/default PASS, audit 0 vulnerabilities, diff/static/scope PASS; `npm run check` остался expected red только на T05-owned unexpected-package-files allowlist gap, поэтому `npm test` не был достигнут. T05 остаётся владельцем package contract. Top-level accepted test count теперь `23 passed / 0 failed`; T01T/T01V/T01W/T01X point PASS evidence не является acceptance.
+Historical aggregator рекурсивно открывает files, но fresh D23 review доказал, что
+28 files + 1 inline legacy register 0 `node:test` cases, не сообщают
+found/executed/skipped и останавливаются на первом failure. Поэтому прежние
+`23 passed / 0 failed` — file-level historical evidence, не current case PASS.
+T01Z владеет finite registry/true registered cases и suites
+`core|journal-races|migration|continuity|graphify|package`; T06 принимает только
+case-level found/executed/passed/failed/skipped counts.
 
 Accepted T01U не добавил runner или public runtime seam. Его public focused entry — exported fixture `run()`:
 
@@ -174,13 +184,15 @@ The old Graphify `$def` was not referenced by an event payload or projection fie
 | T01W (failed evidence) | 7 | historical uncommitted exact ten-path candidate; no active ownership and no implementation commit |
 | T01X (failed evidence; repairs 2/2) | 8 | historical uncommitted exact ten-path candidate; no active ownership and no implementation commit |
 | T01Y (done; process-accepted `4bb55b3`) | 9 | exact `core/cli.mjs`, `core/store.mjs`, `core/journal-v2.mjs`, `core/domain-v2.mjs`, `core/legacy-v1.mjs`, `references/v2-contract.schema.json`, `references/projection-v2.schema.json`, `references/inspect-v1.schema.json`, `tests/core/integration-seams.test.mjs`, `tests/core/truth-closure.test.mjs` |
-| T02A | 10 | exact `references/projection-v2.schema.json`; `scripts/lib/core/domain-v2.mjs`; `scripts/tests/core/migration-invariants.test.mjs` |
-| T03 | 10 | `scripts/lib/continuity/`; `scripts/tests/continuity/` |
-| T04 | 10 | `scripts/lib/graphify/`; `scripts/tests/graphify/` |
-| T02 | 11 | `scripts/lib/migration/`; `scripts/tests/migration/` |
-| T05 | 12 | Skill/package documentation, rationale, security, examples, `.graphifyignore`, package validator/metadata; no runtime module/schema edits |
+| T02A (pending; candidate-WIP preserved) | 10 | exact `references/projection-v2.schema.json`; `scripts/lib/core/domain-v2.mjs`; `scripts/tests/core/migration-invariants.test.mjs` |
+| T01Z (pending) | 11 | successor core input/journal/domain/CLI; v3 schemas/templates; core+journal-races registry/tests; no migration/continuity/Graphify/docs implementation |
+| T02 (pending) | 12 | `scripts/lib/migration/`; `scripts/tests/migration/` |
+| T03 (pending; candidate-WIP preserved) | 12 | `scripts/lib/continuity/`; `scripts/tests/continuity/` |
+| T04 (pending; candidate-WIP preserved) | 12 | `scripts/lib/graphify/`; `scripts/tests/graphify/` |
+| T05 (pending) | 13 | Skill/package references, security, examples, validator/metadata; no runtime edits |
+| T06 (pending, read-only) | 14 | integrated suites, OS evidence, independent/security review and manifest audit; findings return to owner |
 
-T01, T01U and T01Y are complete. T01R, T01S, T01T, T01V, T01W and T01X are terminal failed evidence, not success dependencies. T01Y exact-ten commit `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec` closes D13/D15–D20 by process while security/user acceptance remain false. T02's wave-10 attempt proved D21 before editing its owned zone and returned to pending wave 11 behind T02A. T02A is the exact three-path wave-10 projection-capacity prerequisite; T03/T04 remain active in their disjoint wave-10 zones and are unaffected. T05 starts in wave 12 only after T02–T04 commits and may read runtime/tests but not edit them.
+T01, T01U and T01Y are historical done; T01R/T01S/T01T/T01V/T01W/T01X are terminal failed. Security/user acceptance remain false. T02A/T03/T04 current bytes are candidate input only and current successor status is pending. T02A receives fresh review first (wave 10), T01Z freezes the versioned successor seams (wave 11), T02/T03/T04 reconcile disjoint zones in wave 12, T05 follows actual runtime in wave 13, and read-only T06 runs final integration/reviews in wave 14.
 
 ## Security and WIP rules
 
@@ -193,12 +205,24 @@ T01, T01U and T01Y are complete. T01R, T01S, T01T, T01V, T01W and T01X are termi
 
 ## Plan validation: merge, payback, neighbour, G3
 
-- **Merge pass:** fourteen records remain because T01/T01U accepted results and T01R/T01S/T01T/T01V/T01W/T01X failed outcomes are immutable execution history, while D21 requires a narrow schema/domain prerequisite before T02. T02A cannot merge into T02 because the latter may not own or edit its core/schema seam; T03/T04 remain separate failure domains; T05 must follow actual runtime behavior.
-- **Payback:** accepted T01U owns one exhaustive all-event lineage fixture with public focused/baseline evidence. T01Y owns closed matrix M01–M12 across five core files, three schemas and two targeted tests, inherited D15–D19 and only D20 mutation-sensitive retained in-lock marker oracle. T02A pays D21 with one schema, one reducer and one red-capable focused fixture; downstream tickets still deliver runnable end-to-end behavior.
-- **Neighbour:** T01R→T01S→T01T→T01V→T01W→T01X failed history, the D14 hard-stop and T01U acceptance are preserved; T01X→T01Y is an intentional minimal failed-outcome re-cut over the same ten uncommitted paths. T02A/T03/T04 have disjoint wave-10 paths; T02 is wave 11 behind T02A; T05 is wave 12 and owns no runtime/schema path.
-- **G3 forward:** every live R01–R18i maps to at least one accepted, active or pending implementation ticket; D04–D11/D13/D15/D16/D17/D18/D19/D20 map to T01Y and applicable downstream owners, D21 maps T02A→T02, D14 is done in T01U, and D12 is done historical evidence. No live requirement is orphaned.
-- **G3 backward:** T01, T01U, T01Y, T02A, T02, T03, T04 and T05 each cite direct R requirements; failed T01R/T01S/T01T/T01V/T01W/T01X remain requirement-linked historical evidence. T01U's only path pays R13/R18i/D13/D14; T01Y's exact zone pays its inherited requirements plus D15–D20; T02A's exact three paths pay D21; no ticket or owned path is free-floating.
-- **G3 complete:** every active/pending ticket has satisfied blocker graph, immutable wave, exclusive zone and contract return. Wave 10 T02A/T03/T04 zones are disjoint, T02 waits in wave 11, and state/manifest publish the same fourteen records/twelve waves and 39 requirements. No failed or blocked outcome is counted as acceptance.
+- **Merge:** 16 is the ceiling and justified by immutable 9-ticket T01 history plus
+  seven finite successor records. T01Z cannot merge with T02A because candidate
+  projection WIP needs independent disposition first; T02/T03/T04 are separate
+  write/failure domains; T05 cannot document before runtime; T06 is read-only.
+- **Payback:** T01Z delivers the smallest successor end-to-end path (bounded input
+  → append/replay/rebuild → inspect contract → registered cases). T02A/T02 close
+  lossless migration, T03 continuity, T04 optional Graphify, T05 package, T06 proof.
+- **Neighbour:** terminal T01R–T01X history and commits T01/T01U/T01Y remain intact.
+  T02A/T03/T04 WIP is preserved as candidate bytes, not accepted or deleted.
+- **G3 forward:** every live R01–R103 and D01–D28 maps in manifest to at least one
+  done or pending ticket; no new requirement is `open`, `dropped` or orphaned.
+- **G3 backward:** T01Z pays D22/D23/D27 and the successor core rows; T02A/T02
+  pay D21/D27/D28 and lossless migration; T03 pays continuity/filter/D28 rows;
+  T04 pays Graphify coexistence D24/D25/D28; T05 pays progressive-disclosure
+  package/docs; T06 pays D12/D23/D26/D28, the final matrix and review rows.
+  Historical tickets retain original parents.
+- **G3 complete:** state/interfaces/tickets publish 16 records and 14 waves. Wave 12
+  T02/T03/T04 zones are disjoint. Candidate/failed work is never acceptance.
 
 ## Из таска 01 — runnable v2 core
 
@@ -282,3 +306,44 @@ Commit `230646bfddcfb706527710883a0478228bce4ffa` is accepted D14 implementation
 - **T03 boundary:** T01Y freezes closed inspect schemas, pure semantic validators, bounded projection data and injectable core routing fixtures only. It does not render continuity output, read live Git/source/clock freshness, or prove actual `inspect/history` observations.
 
 The T01Y bullets are frozen by process through exact-ten commit `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`, two wholly fresh CLEAN reviews, both exported review runs, core/default/audit and static/scope gates, with only the declared T05 package-validator boundary red. This is implementation acceptance, not independent security acceptance or the user's acceptance.
+
+## Amendment 2026-08-17 — authoritative successor seams
+
+| Owner | Public seam | Must remain hidden / forbidden |
+|---|---|---|
+| T01Z `input-v3` | public `appendV3(root,textOrBytes)`; internal branded frozen snapshot only | caller object/Proxy/accessor reads, unbounded clone/stringify, caller fs/freshness authority |
+| T01Z `journal-v3` | `appendV3`, `replayV3`, `rebuildV3({dryRun})` | marker/lock/fsync/identity/JCS order and test barriers |
+| T01Z `domain-v3` | exact Result/entities/enums/actors/evidence/freshness schemas + reducer | registry parity, actor/transition/authorizing-evidence rules |
+| T01Z `cli-v2` | ten top-level commands, exact filters/exits, bounded atomic output | no partial stdout, network, install, daemon/background |
+| T01Z/T06 `test-registry` | suites `core|journal-races|migration|continuity|graphify|package`; case counts | no zero-case/file-PASS/first-fail false green |
+| T02A/T02 `migration` | v1/v2→v3 dry-run/start/resume/rollback + MigrationReceiptV2 | source bytes, deterministic IDs, phase/idempotence/no-inference |
+| T03 `continuity` | coordinator inspect, top-level handoff, history/entity drill-down/filter closure | unrelated records, raw payloads, local shadow schema/validator |
+| T04 `graphify` | observe + version-qualified `query|path|explain` | Graphify authority, sidecars, generic argv, credentials, PM writes |
+| T05 `package` | short SKILL + exact nine references + examples/validator | extra Skill README/CHANGELOG, duplicated authority, runtime data |
+| T06 verification | integrated/OS evidence, independent and security review, manifest audit | implementation edits; findings return to owning ticket |
+
+### T01Z bounded JSON authority
+
+`appendV3` performs marker authority before any input read, then primitive/UTF-8
+cap, iterative lexical depth/item/token/duplicate-key/Unicode/safe-int scan,
+JSON.parse, iterative freeze/brand/JCS, second marker check and only then store/lock.
+Replay uses the same bounded line capture. Unbranded object/Proxy/accessor rejects
+without property reads. No-effect oracle snapshots journal/projection/lock/temp/Git/
+worktree/external sentinel; only actually executed OS surface may be PASS.
+
+### T04 version-qualified runner
+
+For verified Graphify v0.9.45, exact argv contracts are `query <question>
+[--dfs] [--context X] [--budget N]`, `path <source> <target>
+[--directed|--undirected]`, `explain <node>`. Runner uses a module-owned graph-only
+snapshot so explain sees no learning/source sidecars; pre/post detects
+`cache/last_query_stamp`. Receipt requires nodes and links|edges counts, separates
+CLI version from unknown producer version and is always non-authorizing. Output cap
+is exit 4 with zero partial stdout; process tree is terminated.
+
+### Verification boundary
+
+Historical `23/0` is file-level evidence only. Current acceptance requires nonzero
+registered case counts and exact found/executed/passed/failed/skipped totals. OS-
+specific unavailable cases are explicit SKIP; absent and poisoned-PATH Graphify
+must leave every ordinary Project Memory command equivalent.

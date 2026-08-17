@@ -1,8 +1,8 @@
-# 02 — Explicit v1→v2 migration and prepared-state recovery
+# 02 — Lossless v1/v2→v3 migration and prepared-state recovery
 
-**Требования:** R02, R10, R13, R17i, R18i, D04, D07, D09, D21
-**Blocked by:** 01Y, 02A (и тем самым accepted 01/01U; failed 01R/01S/01T/01V/01W/01X не являются dependency)
-**Волна:** 11
+**Требования:** R02, R10, R13, R17i, R18i, R41, R56, R79, R82, R92, R96, R98, D04, D07, D09, D21, D27, D28
+**Blocked by:** 02A, 01Z (historical 01/01U/01Y readable; failed 01R–01X не dependency)
+**Волна:** 12
 **Status:** pending
 **Replanned:** `2026-08-17T15:57:12.046+03:00` after the accepted projection contract proved unable to preserve a valid 50-record v1 checkpoint plus its mandatory receipt
 **Unblocked by:** T01Y `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`
@@ -11,6 +11,34 @@
 ## Retry contract и точные seams
 
 Это новый запуск с нуля после reviewed T01Y и accepted prerequisite T02A, а не продолжение заблокированной wave-2 попытки, replanned wave-10 попытки или failed T01R/T01S/T01T/T01V/T01W/T01X. Исполнитель сначала проверяет current accepted T01+T01U+T01Y+T02A baseline и использует D04/D07/D09/D13/D17/D21: `options.migrationAction=start|resume|rollback`; `context.operation=migrate|validate-marker|validate-v1-archive|doctor-marker`; `storePaths(root).migrationMarker/historyV1/currentV1`; exact `MIGRATION.v1-to-v2.json`; `detectStoreVersion(...)=interrupted-migration`; `readV2Journal(...,{validateLegacyArchive})`; общий mutation barrier без bypass; archive validator разрешает success только синхронным literal `true`; `legacyImportReceipt` хранит единственный receipt отдельно от `legacyImports[0..50]`. Core `migrationCommandHandler` — только dispatch injection с production default `handleMigrationCommand`; T01Y fake-handler test доказывает routing/sentinel exit, но не закрепляет seeded stub status/message и не переносит migration engine/filesystem в core. Запрещены local argv parser, fallback `MIGRATION.json`, archive-as-marker heuristic, own doctor/validate dispatch или core/schema workaround. Если seam отсутствует/иначе назван либо в owned zone есть чужой незавершённый diff, вернуть `BLOCKED`; не reset/delete/overwrite WIP.
+
+## Amendment 2026-08-17 — authoritative successor acceptance
+
+Предыдущий v1→v2 текст выше сохраняет historical crash/marker requirements, но
+delivery теперь `migrate --to 3` из v1 **и** v2. T01Z предоставляет versioned CLI/
+journal/domain seams; local parser/schema/status inference запрещён.
+
+Обязательный end-to-end:
+
+- dry-run полностью проверяет source и пишет zero journal/projection/lock/temp/Git/
+  worktree/external sentinel;
+- source v1/v2 bytes архивируются byte-identical; source never renamed-overwritten;
+- deterministic target IDs = source version + raw hash + source index, поэтому
+  repeat/resume не создаёт duplicates;
+- MigrationReceiptV2 singleton отдельно от imported records и хранит versions,
+  hashes, counts, ordered source IDs, target IDs, phase, verification/limitations;
+- source count/IDs/order/meaning проверяются exact mapping; free status/checkedAt
+  остаётся unverified/unknown;
+- every marker phase is schema-valid, diagnostic, resumable or early-rollback-safe;
+  unsupported/inconsistent/later rollback fails clearly with no unintended effect;
+- completed rerun returns already-migrated zero-write result;
+- replay v3 after migration canonical-equals installed projection; 50 records
+  lossless, 51st still bounded failure;
+- registered `migration` suite не пуст, не stub, выполняет start/dry-run/repeat/
+  resume/rollback/crash/no-effect cases and returns full case counts.
+
+Historical criteria mentioning `--to 2` are compatibility evidence only and do not
+satisfy this successor ticket.
 
 ## Что должно заработать
 
