@@ -3,10 +3,23 @@
 **Требования:** R02, R03, R04, R05, R07, R08, R09, R10, R11, R12, R13, R14, R15, R16, R17i, R18i, D04, D05, D06, D07, D08, D09, D10, D11, D13, D15, D16
 **Blocked by:** 01, 01U
 **Supersedes:** 01V (terminal failed evidence; no implementation commit)
+**Superseded by:** 01X (whole exact-ten uncommitted candidate; only new delta D17)
 **Волна:** 7
-**Status:** in-progress
+**Status:** failed
 **Started:** `2026-08-17T01:31:36+03:00`
+**Finished:** `2026-08-17T02:45:52.214+03:00`
 **Зона:** `.codex/skills/project-memory/scripts/lib/core/cli.mjs` · `.codex/skills/project-memory/scripts/lib/core/store.mjs` · `.codex/skills/project-memory/scripts/lib/core/journal-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/domain-v2.mjs` · `.codex/skills/project-memory/scripts/lib/core/legacy-v1.mjs` · `.codex/skills/project-memory/references/v2-contract.schema.json` · `.codex/skills/project-memory/references/projection-v2.schema.json` · `.codex/skills/project-memory/references/inspect-v1.schema.json` · `.codex/skills/project-memory/scripts/tests/core/integration-seams.test.mjs` · `.codex/skills/project-memory/scripts/tests/core/truth-closure.test.mjs`
+
+## Terminal outcome
+
+T01W исчерпал repairs `2/2` и завершился `failed` без implementation commit. Repair2 focused truth и integration exported `run()` прошли exit 0, один core suite прошёл 23 files, а production actor set был признан coherent: `goal.achieved` допускает `user|coordinator`, `task.completed` — только `coordinator`. Это validation/candidate evidence, не implementation, security или user acceptance.
+
+Два fresh final rereview вернули `NEEDS REPAIR`:
+
+- adversarial: `appendV2` получает, создаёт, пишет и fsync-ит Git-admin lock до того, как `validateDraftForPersistence` достигает actor guards в `domain-v2.mjs`; запрещённые goal/task actors поэтому отклоняются только после filesystem mutation, а последующий cleanup не выполняет reject-before-mutation. Добавленный oracle был чистым in-memory `validateDraft`, покрывал только `subagent` и не доказывал `user|coordinator|subagent|tool|migration`, public append/no-lock или hash-valid replay. Integration export при этом прошёл exit 0;
+- contract/schema/craft: production actor partition корректен, но manual test state был projection-schema-incomplete — feedback не содержал `disposition`, `statement`, `derivedFromEventIds`; oracle не был mutation-sensitive для пяти actors, append и replay. Truth export при этом прошёл exit 0.
+
+Default runner, `npm run check` и `npm run audit:dev` после blocking rereview не запускались. M01–M12/D15/D16 не приняты; user acceptance не запрашивалась и security acceptance не заявляется. Весь exact-ten WIP без reset/delete/частичного принятия передан T01X, который добавляет только D17 state-independent actor preflight и executable actor-path matrix.
 
 ## Почему это отдельный successor
 
