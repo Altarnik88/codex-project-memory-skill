@@ -89,7 +89,7 @@ core/domain-v2.mjs
 core/journal-v2.mjs
   initializeV2(root,input,{clock}) -> CommitReceipt
   appendV2(root,draft) -> CommitReceipt; exactly two public arguments; filesystem/freshness options reject
-  direct append order = arity -> read-only assertMutationAllowed(root) with zero caller-draft reads -> terminal actor/shape preflight -> openStore/Git-admin lock/write/fsync
+  direct append order = arity -> initial read-only assertMutationAllowed(root) with zero caller-draft reads -> one stable module-owned snapshot + terminal actor/shape preflight -> second read-only marker recheck -> openStore/Git-admin lock/stateful validation/write/fsync from snapshot; retained in-lock marker recheck remains required
   state-independent goal/task terminal actor authorization rejects before openStore/Git-admin lock/data mutation; hash-valid replay rejects before fold/projection mutation
   rebuildProjection(root) -> ProjectState
   every ordinary mutator invokes read-only assertMutationAllowed before its first mutation; direct append follows the stricter D18 order above
