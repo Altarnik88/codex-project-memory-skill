@@ -20,7 +20,7 @@ window.STATE =
     }
   ],
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T18:43:26.538+03:00",
+  "updatedAt": "2026-08-17T19:03:15.443+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
@@ -28,8 +28,8 @@ window.STATE =
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
     { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "17 записей, 16 волн; D29: T00P package gate → blocked T02A review → T01Z → T02/T03 → T04 → T05 → T06" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 done, 6 failed preserved; T00P package gate in progress; T02A remains uncommitted review blocked by T00P; T03/T04 bytes and registrations unaccepted" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T00P package gate in progress; T02A review remains paused on D29; independent review, security review and user acceptance remain pending" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 done, 6 failed preserved; T00P package-gate candidate moved to review; T02A remains uncommitted review blocked by T00P; T03/T04 bytes and registrations unaccepted" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T00P package gate is under review; T02A review remains paused on D29; independent review, security review and user acceptance remain pending" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
@@ -864,7 +864,7 @@ window.STATE =
       "blockedBy": ["01Y"],
       "wave": 10,
       "zone": ["scripts/package-inventory.mjs", "scripts/validate-package.mjs", "scripts/test-validate-package.mjs", "package.json", "package-lock.json only if mechanical"],
-      "status": "in-progress",
+      "status": "review",
       "startedAt": "2026-08-17T18:43:26.538+03:00",
       "finishedAt": null,
       "retries": 0,
