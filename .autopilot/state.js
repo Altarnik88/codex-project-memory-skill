@@ -9,20 +9,20 @@ window.STATE =
   "briefFile": "2026-08-15-brief.md",
   "memoryFile": "AGENTS.md",
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T03:30:32.473+03:00",
+  "updatedAt": "2026-08-17T04:06:52.488+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
     { "id": "manifest",  "status": "done", "startedAt": "2026-08-15T21:30:17+03:00", "finishedAt": "2026-08-15T21:31:08+03:00" },
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
-    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "12 записей, 10 волн; T01X repair1 уточняет D17 и добавляет только D18, exact-ten ownership и downstream waves 9/10 неизменны" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "2 из 12 приняты; T01X repair1 planning reconciled, implementation pending" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01W final rereviews failed; T01X repair1 unaccepted, fresh implementation reviews not run" },
+    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "12 записей, 10 волн; T01X final repair2 добавляет только D19 поверх D17/D18, exact-ten ownership и downstream waves 9/10 неизменны" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "2 из 12 приняты; T01X repair1 focused truth/integration PASS остаётся candidate evidence, final repair2 implementation pending" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01X repair1 fresh rereviews NEEDS REPAIR; final repair2 D19 reconciled, implementation/reviews pending" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 36, "done": 6, "inTicket": 30, "inSpec": 0,
+    "total": 37, "done": 6, "inTicket": 31, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -652,7 +652,7 @@ window.STATE =
     {
       "id": "01X",
       "title": "State-independent terminal actor preflight after failed T01W",
-      "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D13", "D15", "D16", "D17", "D18"],
+      "requirements": ["R02", "R03", "R04", "R05", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17i", "R18i", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11", "D13", "D15", "D16", "D17", "D18", "D19"],
       "blockedBy": ["01", "01U"],
       "supersedes": ["01W"],
       "wave": 8,
@@ -660,49 +660,85 @@ window.STATE =
       "status": "repair",
       "startedAt": "2026-08-17T02:45:52.214+03:00",
       "repairStartedAt": "2026-08-17T03:30:32.473+03:00",
+      "reviewStartedAt": "2026-08-17T03:44:28.111+03:00",
+      "repair2StartedAt": "2026-08-17T04:06:52.488+03:00",
       "retries": 0,
-      "repairs": 1,
+      "repairs": 2,
       "implementationAccepted": false,
       "implementationCommit": null,
       "commit": null,
-      "reviewStatus": "repair1-planning-reconciled-implementation-pending",
+      "reviewStatus": "repair2-final-planning-reconciled-implementation-pending",
       "inheritedCandidate": {
         "owner": "01X",
         "source": "whole exact ten-path uncommitted T01W candidate; no subset accepted, reset or committed",
         "paths": 10,
         "matrix": "D13 M01-M12 plus D15/D16 and all prior candidate evidence remain one indivisible acceptance unit",
         "originalSuccessorDelta": "D17 state-independent terminal actor/shape authorization before openStore/Git-admin lock/data mutation with schema-complete mutation-sensitive public-append/replay actor matrices",
-        "repair1OnlyNewDelta": "D18 direct append order: arity -> read-only assertMutationAllowed(root) with zero caller-draft reads -> terminal actor/shape preflight -> openStore/Git-admin lock/write/fsync"
+        "repair1OnlyNewDelta": "D18 direct append initial order: arity -> read-only assertMutationAllowed(root) with zero caller-draft reads",
+        "repair2OnlyNewDelta": "D19 one stable module-owned caller draft/envelope snapshot consumed by shape/actor/hash/full transition/reducer/persistence, plus second read-only marker recheck before openStore/lock with retained in-lock recheck"
       },
       "repair1": {
         "cycle": 1,
-        "status": "planning-reconciled-implementation-pending",
+        "status": "validation-green-final-rereview-needs-repair",
         "finding": "literal D17 before root/marker conflicted with D07/D13/M12 marker-first authority; hostile-root zero-read assertion was over-broad",
         "decision": "refine D17 to pre-lock/no-mutating-store effects and add only D18 marker-first zero-draft-read ordering",
         "order": ["public arity guard", "read-only assertMutationAllowed(root) with zero caller-draft reads", "state-independent terminal actor/shape preflight", "openStore/Git-admin lock/stateful validation/write/fsync"],
         "preservedOracle": "safe real-root invalid actors materialize no lock, mutate no data, and leave canonical tree bytes/identities unchanged",
         "removedOverclaim": "hostile/malformed root need not be unread; only caller draft remains unread until marker authority resolves",
+        "implementation": "appendV2 now runs arity -> read-only marker authority -> terminal actor/shape preflight -> openStore/Git-admin lock/stateful validation/write/fsync; integration retains safe real-root no-lock/data/tree-identity rows",
+        "staticValidation": "exact ten paths present; index empty; seven JavaScript syntax checks, three JSON parses, Ajv compilation, exact-ten diff check and test whitespace scan PASS",
+        "focusedValidation": {
+          "truth": "PASS exit 0 in 65.147 seconds; only synthetic README LF-to-CRLF warnings",
+          "integration": "PASS exit 0 in 77.597 seconds; only synthetic README LF-to-CRLF warnings"
+        },
+        "reviewsRequired": ["fresh contract/schema/D15/D16/D17/D18/craft", "fresh adversarial access/identity/zero-effects"],
+        "finalRereview": {
+          "status": "NEEDS_REPAIR",
+          "snapshotFinding": "validate-then-clone and discarded validated return permit accessor-backed actor TOCTOU; caller envelope can be reread between actor/hash validation and fold/reducer",
+          "markerFinding": "a draft getter can create the migration marker during snapshot, so a second read-only marker recheck is required before openStore/lock while retaining the in-lock recheck",
+          "fixtureFinding": "malformed-root runtime order is correct but lacks an exact direct-append zero-caller-draft-read fixture"
+        },
+        "implementationAccepted": false,
+        "securityAccepted": false,
+        "userAccepted": false,
+        "implementationCommit": null
+      },
+      "repair2": {
+        "cycle": 2,
+        "finalCycle": true,
+        "status": "planning-reconciled-implementation-pending",
+        "finding": "caller draft/envelope was reread across validation, clone, hash, fold or persistence, and marker authority was not rechecked after accessor-capable snapshot creation",
+        "decision": "add only D19 stable module-owned snapshot authority plus a second pre-store marker recheck; preserve D17/D18, exact ten paths, M01-M12 and downstream graph",
+        "snapshotAuthority": "caller draft/envelope is non-authoritative until one stable module-owned snapshot; shape, actor, hash, full transition, reducer/fold and persistence consume only the validated snapshot",
+        "appendOrder": ["public arity guard", "initial read-only assertMutationAllowed(root) with zero caller-draft reads", "one stable module-owned snapshot plus state-independent shape/actor validation", "second read-only marker recheck", "openStore/Git-admin lock plus stateful full transition/write/fsync from the same snapshot"],
+        "retainedBarrier": "existing in-lock marker recheck remains required after the second pre-store check",
+        "requiredMatrices": ["accessor actor/envelope mutation", "getter-created marker during snapshot", "exact malformed-root direct append zero draft reads", "safe-root public append no lock/data mutation", "hash-valid fold/replay snapshot authority"],
+        "stateDependentBoundary": "feedback/evidence/criteria/freshness/lineage remain ordinary stateful transition validation; D19 changes their input authority, not their preflight phase",
         "implementationAccepted": false,
         "securityAccepted": false,
         "userAccepted": false,
         "implementationCommit": null
       },
       "acceptance": {
-        "d17Preflight": "after read-only marker authority, goal.achieved actor user|coordinator and task.completed actor coordinator-only reject state-independent invalid actors before openStore, Git-admin lock or canonical-store/fold/projection mutation; state-dependent rules remain transition validation",
-        "d18Ordering": "direct append executes arity -> read-only assertMutationAllowed(root) with zero caller-draft reads -> terminal actor/shape preflight -> openStore/Git-admin lock/write/fsync",
-        "d18HostileRoot": "hostile/malformed root fixture proves zero caller-draft reads before marker authority and does not assert zero root/marker reads",
+        "d17Preflight": "after D18 initial marker authority, goal.achieved actor user|coordinator and task.completed actor coordinator-only validate on the D19 stable snapshot and reject state-independent invalid actors before second marker recheck, openStore, Git-admin lock or canonical-store/fold/projection mutation; state-dependent rules remain transition validation on the same snapshot",
+        "d18Ordering": "direct append begins arity -> initial read-only assertMutationAllowed(root) with zero caller-draft reads; D19 owns snapshot, second marker and store/lock continuation",
+        "d18HostileRoot": "exact direct-append hostile/malformed-root fixture proves zero caller-draft reads before initial marker authority and does not assert zero root/marker reads",
+        "d19Snapshot": "caller draft/envelope accessors are consumed only by one stable module-owned snapshot; shape/actor/hash/full transition/reducer/persistence never reread caller input or discard the validated snapshot return",
+        "d19Ordering": "arity -> initial marker zero draft reads -> stable snapshot plus state-independent validation -> second marker recheck -> openStore/lock/stateful validation/write from snapshot, with in-lock marker recheck retained",
+        "d19GetterMarker": "getter-created marker during snapshot rejects at the second pre-store check before lock/data mutation; removing second or retained in-lock recheck breaks its targeted fixture",
+        "d19Matrices": "mutation-sensitive accessor valid/invalid actor, getter-marker, malformed-root, public append and hash-valid fold/replay paths cover caller-versus-snapshot authority",
         "d17ActorMatrix": "goal paths cover valid user/coordinator and invalid subagent/tool/migration; task completion covers valid coordinator and invalid user/subagent/tool/migration",
         "d17PublicAppend": "on a safe real root every forbidden actor rejects before lock materializes or data mutates, with canonical tree bytes and identities unchanged",
-        "d17Replay": "hash-valid invalid-actor events reject before fold/projection mutation",
-        "mutationSensitivity": "removal of each actor/path guard fails its exact row; feedback state is projection-schema-complete",
+        "d17Replay": "each hash-valid caller envelope snapshots once; invalid actors reject before fold/projection mutation and reducer consumes only the validated snapshot",
+        "mutationSensitivity": "removal of each actor/path/snapshot/marker guard fails its exact row; feedback state is projection-schema-complete",
         "preserve": "all M01-M12/D15/D16 assertions, schemas/replay, 45 event families, v1, reopen and claim authority",
         "focused": ["truth-closure.test.mjs exported run()", "integration-seams.test.mjs exported run()"],
-        "reviews": ["wholly fresh contract/schema/D15/D16/D17/D18/craft", "wholly fresh adversarial access/identity/zero-effects"],
+        "reviews": ["wholly fresh contract/schema/D15/D16/D17/D18/D19/craft over final repair2 candidate", "wholly fresh adversarial access/identity/zero-effects over final repair2 candidate"],
         "gates": ["core suite", "default runner", "npm run check exact result", "npm run audit:dev"],
         "commit": "one atomic exact-ten implementation commit only after acceptance"
       },
-      "nextStep": "implement refined D17 plus only-new D18 within the inherited exact ten paths, then run the bounded review and verification contract",
-      "concerns": ["T01W focused/core PASS and correct production actor set are candidate evidence only", "Repair1 changed planning only; no implementation, security or user acceptance exists yet", "State-dependent feedback/evidence/criteria/lineage validation must not be overclaimed as state-free preflight", "Hostile/malformed-root oracle proves zero caller-draft reads, while safe real-root invalid-actor oracle separately proves zero lock/data mutation and canonical tree/identity preservation", "T01U remains accepted prerequisite only; Graphify/history research stays separate and no eleventh implementation path is authorized"]
+      "nextStep": "implement only D19 in the unchanged exact-ten final repair2 candidate, rerun focused validation, then obtain two wholly fresh blind reviews before broad gates or implementation commit",
+      "concerns": ["T01W and repair1 focused/core PASS evidence remains candidate-only", "Repair1 fresh rereviews proved accessor-backed actor/envelope TOCTOU, missing second marker recheck after snapshot and missing exact malformed-root direct-append fixture", "Repair2 is the final 2 of 2 cycle; implementation, security and user acceptance remain false", "State-dependent feedback/evidence/criteria/lineage validation must not be overclaimed as state-free preflight; it must consume the same stable snapshot", "D18 initial marker zero-draft-read, D19 second pre-store marker check and existing in-lock recheck are distinct required barriers", "Safe real-root invalid-actor oracle separately proves zero lock/data mutation and canonical tree/identity preservation", "T01U remains accepted prerequisite only; Graphify/history research stays separate and no eleventh implementation path is authorized"]
     },
     {
       "id": "02",
@@ -817,6 +853,12 @@ window.STATE =
     {
       "at": "2026-08-17T03:30:32.473+03:00",
       "reason": "T01X repair1 planning reconciliation: literal D17 pre-root/marker ordering conflicted with D07/D13/M12 marker-first authority. D17 is narrowed to pre-lock/no-mutating-store effects and only D18 is added for arity -> zero-draft-read marker authority -> terminal preflight -> lock/write ordering; exact ten paths, twelve records, ten waves and downstream blockers remain unchanged",
+      "from": { "ticketRecords": 12, "waves": 10 },
+      "to": { "ticketRecords": 12, "waves": 10 }
+    },
+    {
+      "at": "2026-08-17T04:06:52.488+03:00",
+      "reason": "T01X final repair2 planning reconciliation: repair1 rereviews proved validate-then-clone/discarded-return caller draft and envelope TOCTOU, getter-created marker exposure during snapshot, and a missing exact malformed-root direct-append zero-draft-read fixture. Only D19 is added for one stable module-owned snapshot consumed by actor/shape/hash/full transition/reducer/persistence plus a second pre-store marker recheck with the in-lock recheck retained; exact ten paths, twelve records, ten waves and downstream blockers remain unchanged",
       "from": { "ticketRecords": 12, "waves": 10 },
       "to": { "ticketRecords": 12, "waves": 10 }
     }
