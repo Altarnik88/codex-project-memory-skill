@@ -3,7 +3,9 @@
 **Требования:** R02, R10, R13, R17i, R18i, D04, D07, D09
 **Blocked by:** 01Y (и тем самым accepted 01/01U; failed 01R/01S/01T/01V/01W/01X не являются dependency)
 **Волна:** 10
-**Status:** pending
+**Status:** in-progress
+**Started:** `2026-08-17T15:42:57.515+03:00`
+**Unblocked by:** T01Y `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`
 **Зона:** `.codex/skills/project-memory/scripts/lib/migration/` · `.codex/skills/project-memory/scripts/tests/migration/`
 
 ## Retry contract и точные seams

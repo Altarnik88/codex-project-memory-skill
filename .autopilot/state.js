@@ -9,7 +9,7 @@ window.STATE =
   "briefFile": "2026-08-15-brief.md",
   "memoryFile": "AGENTS.md",
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T14:44:39.283+03:00",
+  "updatedAt": "2026-08-17T15:42:57.515+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
@@ -17,8 +17,8 @@ window.STATE =
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
     { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "13 записей, 11 волн; T01X terminal failed после repair2, T01Y добавляет только D20 mutation-sensitive retained in-lock marker-recheck oracle при неизменных exact-ten paths" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "2 из 13 приняты; T01Y — sole active exact-ten successor, реализует только D20 deterministic post-lock/pre-recheck fixture; implementation acceptance remains false" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01X behavior rereview CLEAN/truth exit 0, I/O rereview NEEDS REPAIR only for missing mutation-sensitive retained in-lock marker oracle; T01Y reviews pending" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 из 13 приняты; wave 10: T02 migration, T03 continuity и T04 Graphify активированы параллельно" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T01Y принят процессом после двух CLEAN review и finite gates; security/user acceptance не заявлены" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
@@ -770,21 +770,66 @@ window.STATE =
       "supersedes": ["01X"],
       "wave": 9,
       "zone": ["scripts/lib/core/cli.mjs", "scripts/lib/core/store.mjs", "scripts/lib/core/journal-v2.mjs", "scripts/lib/core/domain-v2.mjs", "scripts/lib/core/legacy-v1.mjs", "references/v2-contract.schema.json", "references/projection-v2.schema.json", "references/inspect-v1.schema.json", "scripts/tests/core/integration-seams.test.mjs", "scripts/tests/core/truth-closure.test.mjs"],
-      "status": "in-progress",
+      "status": "done",
       "startedAt": "2026-08-17T14:44:39.283+03:00",
+      "reviewStartedAt": "2026-08-17T15:12:26.394+03:00",
+      "finishedAt": "2026-08-17T15:42:26.025+03:00",
       "retries": 0,
       "repairs": 0,
-      "implementationAccepted": false,
+      "reviewStatus": "clean-committed",
+      "implementationAccepted": true,
       "securityAccepted": false,
       "userAccepted": false,
-      "implementationCommit": null,
-      "commit": null,
+      "implementationCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
+      "commit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
+      "files": [".codex/skills/project-memory/scripts/lib/core/cli.mjs", ".codex/skills/project-memory/scripts/lib/core/store.mjs", ".codex/skills/project-memory/scripts/lib/core/journal-v2.mjs", ".codex/skills/project-memory/scripts/lib/core/domain-v2.mjs", ".codex/skills/project-memory/scripts/lib/core/legacy-v1.mjs", ".codex/skills/project-memory/references/v2-contract.schema.json", ".codex/skills/project-memory/references/projection-v2.schema.json", ".codex/skills/project-memory/references/inspect-v1.schema.json", ".codex/skills/project-memory/scripts/tests/core/integration-seams.test.mjs", ".codex/skills/project-memory/scripts/tests/core/truth-closure.test.mjs"],
+      "tests": { "passed": 23, "failed": 0 },
       "inheritedCandidate": {
         "owner": "01Y",
         "source": "whole exact ten-path uncommitted T01X candidate; no subset accepted, reset or committed",
         "paths": 10,
         "matrix": "D13 M01-M12 plus D15-D19 and all prior candidate evidence remain one indivisible acceptance unit",
         "onlyNewAcceptanceDelta": "D20 deterministic mutation-sensitive fixture for the retained in-lock marker recheck after exact lock acquisition and before journal/projection write"
+      },
+      "implementation": {
+        "production": "journal append reuses the existing private NODE_ENV=test barrier mechanism at exactly journal-append-after-lock, before the retained assertMutationAllowed recheck; no public export, caller option or production authority was added",
+        "fixture": "integration creates the prepared marker only after observing the exact owned Git-admin lock, then proves retained in-lock rejection before journal/projection write with HISTORY/CURRENT/repository identities preserved, marker retained and lock cleanup ownership-safe",
+        "scope": "one private journal barrier invocation plus the D20 integration fixture inside the inherited exact ten paths"
+      },
+      "d20Validation": {
+        "red": "before the private post-lock barrier invocation, targeted D20 fixture exited 1 because READY phase was never reached",
+        "green": "after the barrier invocation, targeted D20 fixture exited 0; independent test-owner repeat also exited 0",
+        "phase": "second pre-lock marker check completed -> exact attempt-owned Git-admin lock acquired -> prepared marker created -> retained in-lock marker recheck rejected",
+        "noEffects": "journal/projection write did not begin; HISTORY/CURRENT/repository bytes and identities stayed unchanged apart from the retained marker; attempt-owned lock cleanup left no lock or retired occupant"
+      },
+      "staticValidation": "exact ten candidate paths present with no eleventh candidate path; index empty; seven JavaScript syntax checks, three JSON parses, three Ajv strict:false compilations, stable production exports/public arities, exactly one private D20 barrier call, exact-ten diff check and focused-test whitespace scan PASS",
+      "focusedValidation": {
+        "truth": "PASS exit 0 in 77.347 seconds; only synthetic README LF-to-CRLF warnings",
+        "integration": "PASS exit 0 in 103.700 seconds; only synthetic README LF-to-CRLF warnings"
+      },
+      "reviewsRequired": ["wholly fresh behavior/contract/schema/craft over the final T01Y candidate", "wholly fresh adversarial I/O/access/identity/zero-effects over the final T01Y candidate"],
+      "finalReviews": {
+        "behaviorContractSchemaCraft": {
+          "verdict": "CLEAN",
+          "scope": "final unchanged exact-ten T01Y cumulative candidate",
+          "execution": "truth-closure exported run() executed exactly once by reviewer; exit 0; approximately 75.68 seconds"
+        },
+        "adversarialIoAccessIdentityZeroEffects": {
+          "verdict": "CLEAN",
+          "scope": "final unchanged exact-ten T01Y cumulative candidate",
+          "execution": "integration-seams exported run() executed exactly once by reviewer; exit 0; 115.540 seconds"
+        },
+        "boundary": "both independent axes are CLEAN; implementation is accepted by the recorded process after finite gates and exact-ten commit; security and user acceptance remain false"
+      },
+      "finalGates": {
+        "core": "PASS exit 0; 23 files; 198.271 seconds; only synthetic README/dirty.txt LF-to-CRLF warnings",
+        "default": "PASS exit 0; 23-file core set; 242.734 seconds; only synthetic README/dirty.txt LF-to-CRLF warnings",
+        "check": "EXPECTED RED exit 1 in 0.949 seconds only at T05-owned unexpected-package-files validator allowlist gap; npm test was not reached",
+        "checkBoundary": "the mandatory validator enumerated two runtime-store filenames in its error list; no runtime-store content was opened or read",
+        "audit": "PASS exit 0; 0 vulnerabilities; 2.201 seconds",
+        "diffCheck": "PASS exit 0; 0.055 seconds",
+        "static": "PASS: seven syntax checks, three JSON parses, three Ajv strict:false compilations, five exact export sets, eighteen public arities, exactly one private D20 barrier call, exact-ten scope, focused-test LF/whitespace and package scripts/runtime dependency contract",
+        "cachedScope": "PASS: exactly ten staged paths, ten index/worktree blob matches, cached diff check clean"
       },
       "acceptance": {
         "d20Barrier": "a deterministic append fixture creates the prepared marker after the second pre-lock check and exact lock acquisition but before the retained in-lock marker recheck",
@@ -798,8 +843,8 @@ window.STATE =
         "gates": ["core suite", "default runner", "npm run check exact result", "npm run audit:dev"],
         "commit": "one atomic exact-ten implementation commit only after acceptance"
       },
-      "nextStep": "implement only the deterministic D20 post-lock/pre-recheck fixture through the existing integration test barrier, then run the inherited focused/review/gate sequence",
-      "concerns": ["T01X behavior CLEAN/truth exit 0 and integration exit 0 remain unaccepted candidate evidence", "T01X repairs exhausted at 2 of 2 and no implementation commit exists", "D20 is test-strength closure for an already production-correct retained in-lock recheck, not new public capability", "Implementation, security and user acceptance remain false; no eleventh implementation path is authorized"]
+      "nextStep": "wave 10 T02/T03/T04 activated together after accepted T01Y commit; each consumes the frozen core seams in a fresh disjoint executor",
+      "concerns": ["T01X behavior CLEAN/truth exit 0 and integration exit 0 remain failed-ticket evidence, not independent acceptance", "T01X repairs exhausted at 2 of 2 and no T01X implementation commit exists", "D20 is test-strength closure for an already production-correct retained in-lock recheck, not new public capability", "T01Y implementation is accepted by process; security and user acceptance remain explicitly false", "npm run check remains expected red only on the T05-owned package-validator allowlist gap and skipped npm test", "The required validator named two runtime-store files while enumerating unexpected paths; their contents were never opened or read", "No eleventh implementation path entered commit 4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec"]
     },
     {
       "id": "02",
@@ -808,7 +853,9 @@ window.STATE =
       "blockedBy": ["01Y"],
       "wave": 10,
       "zone": ["scripts/lib/migration/", "scripts/tests/migration/"],
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-08-17T15:42:57.515+03:00",
+      "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
       "retries": 0,
       "repairs": 0,
       "lastOutcome": {
@@ -828,7 +875,9 @@ window.STATE =
       "blockedBy": ["01Y"],
       "wave": 10,
       "zone": ["scripts/lib/continuity/", "scripts/tests/continuity/"],
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-08-17T15:42:57.515+03:00",
+      "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
       "retries": 0,
       "repairs": 0,
       "lastOutcome": {
@@ -848,7 +897,9 @@ window.STATE =
       "blockedBy": ["01Y"],
       "wave": 10,
       "zone": ["scripts/lib/graphify/", "scripts/tests/graphify/"],
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-08-17T15:42:57.515+03:00",
+      "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
       "retries": 0,
       "repairs": 0,
       "lastOutcome": {
@@ -930,7 +981,7 @@ window.STATE =
       "to": { "ticketRecords": 13, "waves": 11 }
     }
   ],
-  "tests": { "passed": 21, "failed": 0 },
+  "tests": { "passed": 23, "failed": 0 },
   "debt": { "placeholders": [], "assumptions": [], "emptyEnv": [] },
   "additions": [],
   "coverage": {

@@ -1,6 +1,6 @@
 # Интерфейсы: Project Memory v2
 
-**Ярус:** T2 · **записей тасков:** 13 (2 done, 6 failed, 1 in-progress, 4 pending) · **волны:** 11
+**Ярус:** T2 · **записей тасков:** 13 (3 done, 6 failed, 3 in-progress, 1 pending) · **волны:** 11
 
 Этот файл обязателен для каждого исполнителя. Таск не расширяет контракт и не редактирует чужую зону. Отсутствующая зависимость, несовместимый seam или потребность изменить shared-файл возвращается координатору как `BLOCKED`; исполнитель не устанавливает package, не обходит контракт и не «чинит заодно» соседнюю зону.
 
@@ -15,7 +15,7 @@
 | `render` | text and inspect JSON projections | `renderText(state,live)`, `renderInspectV1(state,live)` | stable ordering, warnings, truthfulness language |
 | `graphify-adapter` | bounded observation and allowlisted subprocess query | `observe(options) -> Receipt`, `query(options) -> OrientationResult` | env filtering, timeout/caps, tolerant top-level probe |
 
-Основной end-to-end seam — публичный CLI в synthetic Git repositories. Accepted implementation baselines: T01 core (`36ad329`) и sole-file T01U fixture (`230646bfddcfb706527710883a0478228bce4ffa`). T01R, T01S, T01T, T01V, T01W и T01X terminal failed и не создали core implementation commits. T01Y теперь единственный active owner всего uncommitted exact ten-path candidate, D04–D11/D13 matrix, inherited D15–D19 и единственного нового D20 mutation-sensitive retained in-lock marker oracle. Final T01X behavior rereview был CLEAN с truth exit 0, integration exit 0 и остальными D13–D19 paths clean; I/O rereview вернул NEEDS REPAIR только потому, что удаление retained in-lock recheck оставалось green. Implementation/security/user acceptance отсутствуют. Core имеет ровно три downstream dispatch injections: `migrationCommandHandler`, `continuityCommandHandler`, `graphifyCommandHandler`; production defaults — соответственно out-of-zone `handleMigrationCommand`, `handleInspectCommand`, `handleGraphifyCommand`. T01Y может подменять только command handler для exact context/args/call count и arbitrary bounded sentinel exit. Ни public `io`, ни handler context не содержит caller-controlled filesystem/freshness authority, migration engine, continuity renderer, `GraphifyRunner`, process, shell или network seam. T02/T03/T04 после acceptance T01Y отдельно владеют поведением default handlers; actual live freshness и `inspect/history` rendering/observations принадлежат T03, а T04 один владеет injectable `GraphifyRunner` **за** default handler. Test aggregation создан T01 и не редактируется; accepted T01U all-event fixture остаётся вне ten-path zone.
+Основной end-to-end seam — публичный CLI в synthetic Git repositories. Accepted implementation baselines: T01 core (`36ad329`), sole-file T01U fixture (`230646bfddcfb706527710883a0478228bce4ffa`) и exact-ten T01Y core truth closure (`4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`). T01R, T01S, T01T, T01V, T01W и T01X terminal failed и не создали core implementation commits. T01Y принят процессом после двух wholly fresh CLEAN reviews, finite gates и exact-ten commit; security/user acceptance остаются false. Core имеет ровно три downstream dispatch injections: `migrationCommandHandler`, `continuityCommandHandler`, `graphifyCommandHandler`; production defaults — соответственно out-of-zone `handleMigrationCommand`, `handleInspectCommand`, `handleGraphifyCommand`. Ни public `io`, ни handler context не содержит caller-controlled filesystem/freshness authority, migration engine, continuity renderer, `GraphifyRunner`, process, shell или network seam. T02/T03/T04 активированы вместе в wave 10 и отдельно владеют поведением default handlers; actual live freshness и `inspect/history` rendering/observations принадлежат T03, а T04 один владеет injectable `GraphifyRunner` **за** default handler. Test aggregation создан T01 и не редактируется; accepted T01U all-event fixture остаётся вне ten-path zone.
 
 ## Стек и версии
 
@@ -50,7 +50,7 @@ node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite contin
 node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite graphify
 ```
 
-Aggregator рекурсивно открывает `.codex/skills/project-memory/scripts/tests/<suite>/*.test.mjs`; неизвестный/пустой suite отклоняется. T01Y обязан перед любым implementation commit выполнить оба focused exported runs, core/default checks, `npm run check` и `npm run audit:dev` и вернуть фактический результат каждого. Known T05 package-validator/allowlist gap может оставить `npm run check` red, но результат нельзя опустить или назвать green; T01Y не исправляет его вне зоны, а T05 остаётся владельцем. Любой иной failure фиксируется по имени и блокирует commit. Не повторять неизменившийся check. Top-level accepted test count остаётся `21 passed / 0 failed`; T01T/T01V/T01W/T01X point PASS evidence не является acceptance.
+Aggregator рекурсивно открывает `.codex/skills/project-memory/scripts/tests/<suite>/*.test.mjs`; неизвестный/пустой suite отклоняется. T01Y выполнил требуемые focused review exports и каждый finite gate один раз: core/default PASS, audit 0 vulnerabilities, diff/static/scope PASS; `npm run check` остался expected red только на T05-owned unexpected-package-files allowlist gap, поэтому `npm test` не был достигнут. T05 остаётся владельцем package contract. Top-level accepted test count теперь `23 passed / 0 failed`; T01T/T01V/T01W/T01X point PASS evidence не является acceptance.
 
 Accepted T01U не добавил runner или public runtime seam. Его public focused entry — exported fixture `run()`:
 
@@ -60,9 +60,9 @@ node -e "import('./.codex/skills/project-memory/scripts/tests/core/all-event-pat
 
 T01U сохранил этот public focused run, core suite и default runner baseline-compatible; focused/core/default/audit прошли, а `npm run check` остался red только на exact unchanged T05-owned allowlist gap. Это accepted D14 prerequisite evidence only и не принимает T01T/T01V/T01W/T01X/T01Y matrix.
 
-## Accepted baselines и planned frozen contracts T01Y
+## Accepted baselines и frozen contracts T01Y
 
-T01 (`36ad329`) оставляет runnable core; T01U (`230646bfddcfb706527710883a0478228bce4ffa`) оставляет accepted sole-file D14 fixture. T01R/T01S/T01T/T01V/T01W завершены как **failed/unaccepted** с сохранённой repair/review evidence и без принятого core implementation commit. T01X также завершён **failed/unaccepted** после repair `2/2`: final behavior reviewer был CLEAN, truth/integration exports exit 0 и остальные D13–D19 paths clean, но I/O reviewer доказал отсутствие mutation-sensitive fixture retained in-lock marker recheck. D19 getter-created-marker всегда отклонялся на second pre-lock check, поэтому удаление более позднего guard оставалось green. Весь uncommitted exact ten-path work — вход fresh-context T01Y, а не frozen contract. T01Y добавляет только D20 deterministic post-lock/pre-recheck oracle; implementation/security/user acceptance отсутствуют. Следующие seams становятся frozen только после reviewed T01Y implementation commit; до этого это план, не evidence:
+T01 (`36ad329`) оставляет runnable core; T01U (`230646bfddcfb706527710883a0478228bce4ffa`) оставляет accepted sole-file D14 fixture. T01R/T01S/T01T/T01V/T01W/T01X завершены как **failed/unaccepted** с сохранённой repair/review evidence и без принятого core implementation commit. T01Y принял весь exact-ten candidate и только D20 delta в `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`; две fresh review CLEAN, core/default/audit/diff/static gates приняты, а check boundary остаётся T05-owned. Implementation accepted by process; security/user acceptance false. Следующие seams frozen для wave 10:
 
 ```text
 core/store.mjs
@@ -140,7 +140,7 @@ references/projection-v2.schema.json
 assets/init-v2.template.json
 ```
 
-T01Y inherits the bounded schema candidate and D13 matrix from failed T01T/T01V/T01W/T01X; none of this ten-path implementation is accepted yet:
+T01Y accepted the bounded schemas and D13/D15–D20 matrix inherited from failed T01T/T01V/T01W/T01X in exact-ten commit `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`:
 
 - `v2-contract.schema.json`: semantic FeedbackDef stays authoritative and the previously unreferenced legacy `GraphifyReceipt` `$def` is replaced by canonical `GraphifyReceiptV1`;
 - `projection-v2.schema.json`: handoff state/report/decision coupling is closed; no journal format migration;
@@ -158,7 +158,7 @@ The old Graphify `$def` was not referenced by an event payload or projection fie
 - Unknown flag/field/enum fails closed without echoing rejected content.
 - Exact prepared marker blocks every mutation at CLI and direct journal-v2 seams; only explicit migration resume/rollback may write.
 - Empty subject/value/positional tokens, Unicode `Cf`, and whitespace/control-only tokens are usage/schema exit 2. Simultaneous inspect `--subject` and `--handoff` is exit 2 before continuity dispatch. Malformed existing `.codex`/store components are integrity exit 3 before any mutation.
-- `--graph -graph.json` consumes `-graph.json` as opaque `context.options.graph`; ordered post-delimiter tokens remain `context.options.passthrough`. Both are planned to reach the selected Graphify command handler unchanged. T01Y fake-handler tests must execute zero filesystem/runner/process/shell/network calls; only T04 may later forward them through the default handler to a runner.
+- `--graph -graph.json` consumes `-graph.json` as opaque `context.options.graph`; ordered post-delimiter tokens remain `context.options.passthrough`. Both reach the selected Graphify command handler unchanged. T01Y fake-handler tests execute zero filesystem/runner/process/shell/network calls; only T04 may forward them through the default handler to a runner.
 
 ## Zone ownership and waves
 
@@ -172,13 +172,13 @@ The old Graphify `$def` was not referenced by an event payload or projection fie
 | T01V (failed evidence) | 6 | historical uncommitted exact ten-path candidate; no active ownership and no implementation commit |
 | T01W (failed evidence) | 7 | historical uncommitted exact ten-path candidate; no active ownership and no implementation commit |
 | T01X (failed evidence; repairs 2/2) | 8 | historical uncommitted exact ten-path candidate; no active ownership and no implementation commit |
-| T01Y (active; implementation unaccepted) | 9 | exact `core/cli.mjs`, `core/store.mjs`, `core/journal-v2.mjs`, `core/domain-v2.mjs`, `core/legacy-v1.mjs`, `references/v2-contract.schema.json`, `references/projection-v2.schema.json`, `references/inspect-v1.schema.json`, `tests/core/integration-seams.test.mjs`, `tests/core/truth-closure.test.mjs` |
+| T01Y (done; process-accepted `4bb55b3`) | 9 | exact `core/cli.mjs`, `core/store.mjs`, `core/journal-v2.mjs`, `core/domain-v2.mjs`, `core/legacy-v1.mjs`, `references/v2-contract.schema.json`, `references/projection-v2.schema.json`, `references/inspect-v1.schema.json`, `tests/core/integration-seams.test.mjs`, `tests/core/truth-closure.test.mjs` |
 | T02 | 10 | `scripts/lib/migration/`; `scripts/tests/migration/` |
 | T03 | 10 | `scripts/lib/continuity/`; `scripts/tests/continuity/` |
 | T04 | 10 | `scripts/lib/graphify/`; `scripts/tests/graphify/` |
 | T05 | 11 | Skill/package documentation, rationale, security, examples, `.graphifyignore`, package validator/metadata; no runtime module/schema edits |
 
-T01 and T01U are complete. T01R, T01S, T01T, T01V, T01W and T01X are terminal failed evidence, not success dependencies. T01X retains the exact-ten D17–D19 candidate and repair2 truth/integration exit-0 evidence, but final I/O rereview found one missing mutation-sensitive retained in-lock marker oracle; repairs `2/2` are exhausted, no implementation commit exists, and no implementation/security/user acceptance is claimed. T01Y begins at `2026-08-17T14:44:39.283+03:00`, takes exclusive ownership of the same exact ten uncommitted paths without reset/delete and adds only D20 deterministic post-lock/pre-recheck oracle. T02/T03/T04 move minimally to wave 10; after reviewed T01Y they restart fresh, own directory-disjoint zones and may only read core/schemas/aggregator. T05 starts in wave 11 only after all three wave-10 commits and may read runtime/tests but not edit them.
+T01, T01U and T01Y are complete. T01R, T01S, T01T, T01V, T01W and T01X are terminal failed evidence, not success dependencies. T01Y exact-ten commit `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec` closes D13/D15–D20 by process while security/user acceptance remain false. T02/T03/T04 started together at `2026-08-17T15:42:57.515+03:00`, own directory-disjoint wave-10 zones and may only read core/schemas/aggregator. T05 starts in wave 11 only after all three wave-10 commits and may read runtime/tests but not edit them.
 
 ## Security and WIP rules
 
@@ -203,11 +203,11 @@ T01 and T01U are complete. T01R, T01S, T01T, T01V, T01W and T01X are terminal fa
 - Store/version seam: `detectStoreVersion(...)`, `openStore(...)`.
 - Domain seam: `validateDraft(draft, state)`, `foldV2(events)`, `canonicalV2(value)`.
 - Journal seam: `initializeV2(...)`, `appendV2(...)`, `rebuildProjection(...)`.
-- T01 helper reports version `2.0.0`; active T01Y may extend the CLI only through `main(argv,{...,migrationCommandHandler?,continuityCommandHandler?,graphifyCommandHandler?})` while preserving the v1 command surface and without filesystem/freshness injection.
+- T01Y preserves helper version `2.0.0` and freezes CLI extension only through `main(argv,{...,migrationCommandHandler?,continuityCommandHandler?,graphifyCommandHandler?})`, preserving the v1 command surface without filesystem/freshness injection.
 - Wave-2 module handlers are seeded in `scripts/lib/{migration,continuity,graphify}/index.mjs`; their owners replace only their own handler internals.
 - Closed artifacts: v2 event contract, v2 projection, inspect v1 envelope and init-v2 template schemas.
 - Test runner: `node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite <core|migration|continuity|graphify>`; no suite flag preserves the full v1 hardening path plus discovered suites.
-- Known concern: `npm run check` stays red until T05 updates the package allowlist/hash contract for intentional new files. Historical checks do not count as T01Y evidence; current top-level accepted state remains `21/0`.
+- Known concern: `npm run check` stays red until T05 updates the package allowlist/hash contract for intentional new files; the T01Y run stopped only at that expected validator boundary and did not reach `npm test`. Current direct accepted core/default state is `23/0`.
 - Discovered contract D01: `TaskDef.requiredForGoal` is the only goal-completion membership flag; `userFacing` is presentation only.
 - Discovered contract D02: planned `task.revised` attaches newly declared task-owned criteria without dangling references; it preserves task goal/owner/visibility/requiredness and is forbidden after start.
 - Discovered contract D03: public callers cannot inject freshness authority into persistence; append/complete transitions re-observe live state through the internal journal/CLI seam.
@@ -244,7 +244,7 @@ The references to T01S above are preserved historical T01R outcome text; T01S la
 
 Commit `230646bfddcfb706527710883a0478228bce4ffa` is accepted D14 implementation evidence only. It does not absorb or accept any exact ten-path core candidate.
 
-## Failed T01T/T01V/T01W/T01X evidence and active T01Y D13/D15–D20 seams
+## Failed T01T/T01V/T01W/T01X evidence and accepted T01Y D13/D15–D20 seams
 
 - **T01T terminal result:** two repairs exhausted; `implementationAccepted=false`; `implementationCommit=null`.
 - **Final review finding:** the first required fresh blind contract/schema review returned `NEEDS REPAIR` because `main` inspected allowed keys/descriptors but did not reject already present invalid `clock`/`git` value types.
@@ -256,7 +256,7 @@ Commit `230646bfddcfb706527710883a0478228bce4ffa` is accepted D14 implementation
 - **T01W adversarial finding:** public `appendV2` materialized/wrote/fsynced the Git-admin lock before state-independent goal/task actor rejection; cleanup was after mutation. Its pure oracle covered only subagent, not the full five-actor/public-append/hash-valid-replay surface.
 - **T01W contract/craft finding:** production actor partition was coherent, but manual feedback state lacked projection-required `disposition`, `statement` and `derivedFromEventIds`; the oracle was not mutation-sensitive for five actors, append and replay. Focused PASS is preserved as candidate evidence only; no security or user acceptance is claimed.
 - **T01X terminal result:** repairs `2/2` exhausted; `implementationAccepted=false`; `securityAccepted=false`; `userAccepted=false`; `implementationCommit=null`. Final behavior rereview was `CLEAN`, truth exported `run()` exit 0, integration exported `run()` exit 0 and all other cumulative D13–D19 paths clean. Final I/O rereview returned `NEEDS REPAIR` solely because the retained in-lock append marker recheck lacked a mutation-sensitive oracle: the D19 getter-created marker always rejected at the second pre-lock check, so deleting only the later guard stayed green.
-- **Ownership:** T01Y inherits the whole uncommitted exact ten-path candidate plus D13/D15–D19/repair evidence and adds only D20 deterministic post-lock/pre-recheck marker oracle. No subset, matrix row or T01T/T01V/T01W/T01X executor report is accepted independently.
+- **Ownership:** T01Y exact-ten commit `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec` accepts the cumulative D13/D15–D19 candidate plus only D20 deterministic post-lock/pre-recheck marker oracle. No subset, matrix row or T01T/T01V/T01W/T01X executor report is accepted independently.
 
 - **Authority:** public `main`/store/journal/legacy exports expose no caller-controlled filesystem or freshness authority. `appendV2(root,draft)` accepts exactly two arguments; extra options reject.
 - **D15 option values:** `main` rejects an own data `clock`/`git` supplied non-`undefined` non-function before route effects, including valid init plus `git: 0`; it checks the descriptor value without invoking user code. Accessor-backed dependencies remain lazy, unselected getters remain unread, and a selected result validates before output/dispatch/mutation. Fresh-repo regression requires zero store/lock/temp/output effects and mutation sensitivity.
@@ -277,6 +277,6 @@ Commit `230646bfddcfb706527710883a0478228bce4ffa` is accepted D14 implementation
 - **Lineage:** append and replay enforce coherent goal/failure/lesson/task/attempt/handoff subject and owner links plus terminal report outcome equality.
 - **Contradictions:** `claim.disputed` creates durable contested ProjectState/projection state; only explicit evidenced supersede/retract events may resolve it. Recency, authority or disappearance during fold never resolves it silently. Actual inspect/history visibility remains T03 acceptance.
 
-- **T03 boundary:** T01Y may freeze closed inspect schemas, pure semantic validators, bounded projection data and injectable core routing fixtures only. It does not render continuity output, read live Git/source/clock freshness, or prove actual `inspect/history` observations.
+- **T03 boundary:** T01Y freezes closed inspect schemas, pure semantic validators, bounded projection data and injectable core routing fixtures only. It does not render continuity output, read live Git/source/clock freshness, or prove actual `inspect/history` observations.
 
-None of the T01Y bullets claims accepted implementation. They become frozen only after D15–D20, matrix M01–M12, two wholly fresh blind reviews of the final T01Y candidate, both exported runs, core/default/check/audit gates and an exact ten-path atomic implementation commit satisfy the T01Y ticket. User acceptance remains a separate user-only action.
+The T01Y bullets are frozen by process through exact-ten commit `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`, two wholly fresh CLEAN reviews, both exported review runs, core/default/audit and static/scope gates, with only the declared T05 package-validator boundary red. This is implementation acceptance, not independent security acceptance or the user's acceptance.
