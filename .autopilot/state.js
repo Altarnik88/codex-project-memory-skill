@@ -20,7 +20,7 @@ window.STATE =
     }
   ],
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T17:55:15.6460265+03:00",
+  "updatedAt": "2026-08-17T18:04:30.395+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
@@ -28,8 +28,8 @@ window.STATE =
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
     { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "16 записей, 14 волн; amendment 2026-08-17: T02A review → T01Z successor core → T02/T03/T04 → T05 → T06" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 из 16 historical process scopes done; 6 failed preserved; 7 successor tickets pending; T02A/T03/T04 bytes are unaccepted candidate input" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "historical T01Y process review retained; successor coverage, independent review, security review and user acceptance pending" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 из 16 historical process scopes done; 6 failed preserved; T02A repair active; T02A/T03/T04 bytes remain unaccepted candidate input" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "historical T01Y process review retained; T02A fresh repair review active; independent review, security review and user acceptance remain pending" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
@@ -864,9 +864,11 @@ window.STATE =
       "blockedBy": ["01Y"],
       "wave": 10,
       "zone": [".codex/skills/project-memory/references/projection-v2.schema.json", ".codex/skills/project-memory/scripts/lib/core/domain-v2.mjs", ".codex/skills/project-memory/scripts/tests/core/migration-invariants.test.mjs"],
-      "status": "pending",
+      "status": "repair",
+      "startedAt": "2026-08-17T18:04:30.395+03:00",
+      "finishedAt": null,
+      "repairs": 1,
       "retries": 0,
-      "repairs": 0,
       "reviewStatus": "pending",
       "reviewQueuedAt": "2026-08-17T16:13:09.835+03:00",
       "implementationAccepted": false,
