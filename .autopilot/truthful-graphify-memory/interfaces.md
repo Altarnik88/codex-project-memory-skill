@@ -1,12 +1,12 @@
 # Интерфейсы: Project Memory v2
 
-**Ярус:** T3 · **записей тасков:** 16 (3 done, 6 failed, 7 pending; T02A/T03/T04 candidate-WIP не принят) · **волны:** 14
+**Ярус:** T3 · **записей тасков:** 17 (3 done, 6 failed, 1 review blocked, 7 pending; T02A/T03/T04 candidate-WIP не принят) · **волны:** 16
 
 > Amendment 2026-08-17 имеет приоритет для незавершённой работы. Исторические
 > T01–T01Y seams ниже сохраняются как evidence; они не являются successor/user
 > acceptance. Авторитетные новые seams и ownership находятся в последнем разделе.
 
-Этот файл обязателен для каждого исполнителя. Таск не расширяет контракт и не редактирует чужую зону. Отсутствующая зависимость, несовместимый seam или потребность изменить shared-файл возвращается координатору как `BLOCKED`; исполнитель не устанавливает package, не обходит контракт и не «чинит заодно» соседнюю зону.
+Этот файл обязателен для каждого исполнителя. Таск не расширяет контракт и не редактирует чужую зону. Отсутствующая зависимость, несовместимый seam или потребность изменить shared-файл возвращается координатору как `BLOCKED`; исполнитель не делает произвольный install, не обходит контракт и не «чинит заодно» соседнюю зону.
 
 ## Границы, решённые в спецификации
 
@@ -19,7 +19,7 @@
 | `render` | text and inspect JSON projections | `renderText(state,live)`, `renderInspectV1(state,live)` | stable ordering, warnings, truthfulness language |
 | `graphify-adapter` | bounded observation and allowlisted subprocess query | `observe(options) -> Receipt`, `query(options) -> OrientationResult` | env filtering, timeout/caps, tolerant top-level probe |
 
-Основной historical end-to-end seam — публичный v2 CLI в synthetic Git repositories. Process baselines: T01 core (`36ad329`), sole-file T01U fixture (`230646bfddcfb706527710883a0478228bce4ffa`) и exact-ten T01Y closure (`4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`). T01R/T01S/T01T/T01V/T01W/T01X terminal failed. T01Y security/user acceptance false. Новый brief требует T02A fresh acceptance, затем T01Z successor contract; preserved T03/T04 WIP paused as candidate input until T01Z. Historical three-handler v2 seam remains readable compatibility input, not a limit on the versioned successor CLI.
+Основной historical end-to-end seam — публичный v2 CLI в synthetic Git repositories. Process baselines: T01 core (`36ad329`), sole-file T01U fixture (`230646bfddcfb706527710883a0478228bce4ffa`) и exact-ten T01Y closure (`4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`). T01R/T01S/T01T/T01V/T01W/T01X terminal failed. T01Y security/user acceptance false. D29 требует T00P package gate до fresh T02A review, затем T01Z successor contract; preserved T03/T04 WIP остаётся candidate input. Historical three-handler v2 seam remains readable compatibility input, not a limit on the versioned successor CLI.
 
 ## Стек и версии
 
@@ -157,7 +157,7 @@ T01Y accepted the bounded schemas and D13/D15–D20 matrix inherited from failed
 - `projection-v2.schema.json`: handoff state/report/decision coupling is closed; no journal format migration;
 - `inspect-v1.schema.json`: three exact branches (`coordinator`, `handoff`, `legacy-v1`), goal-only failure attention, feedback/handoff coupling, full handoff detail and selected evidence locator shapes; it `$ref`s the canonical receipt. `legacy-v1` uses only v1-specific bounded permissive refs and never typed v2 canonical/NFC definitions. Draft 2020-12 owns closed shape/bounds/trim/control/path constraints but cannot prove Unicode NFC, primary stable-ID uniqueness, dynamic membership across arrays, typed-branch cross-field truth or commit-aligned equality. The single pure `domain-v2.validateInspectSemantics(value)` owns semantic-only NFC and those v2/receipt relations. Both schema and semantic layers are mandatory; T03/T04 call them in order and may not add a local substitute.
 
-The old Graphify `$def` was not referenced by an event payload or projection field, so the planned replacement does not authorize a v2 journal rewrite. Projection/inspect artifacts are disposable only after replay/domain validation. D21 recuts only the projection representation: T02A separates the singleton receipt from 0..50 records in exactly `projection-v2.schema.json`, `core/domain-v2.mjs` and `tests/core/migration-invariants.test.mjs`; no event family, payload, epoch, inspect schema or global collection bound changes. T03/T04 continue in wave 10 without overlap; T02 waits for accepted T02A and then may fill only its module/tests. A seam defect is `BLOCKED` and a coordinator re-cut, never a cross-zone edit.
+The old Graphify `$def` was not referenced by an event payload or projection field, so the planned replacement does not authorize a v2 journal rewrite. Projection/inspect artifacts are disposable only after replay/domain validation. D21 recuts only the projection representation: T02A separates the singleton receipt from 0..50 records in exactly `projection-v2.schema.json`, `core/domain-v2.mjs` and `tests/core/migration-invariants.test.mjs`; no event family, payload, epoch, inspect schema or global collection bound changes. The former wave-10 T03/T04 sentence is historical; D29's authoritative table below inserts T00P, blocks T02A and serializes T03/T04 inventory. A seam defect is `BLOCKED` and a coordinator re-cut, never a cross-zone edit.
 
 ## CLI/exit contract
 
@@ -184,15 +184,16 @@ The old Graphify `$def` was not referenced by an event payload or projection fie
 | T01W (failed evidence) | 7 | historical uncommitted exact ten-path candidate; no active ownership and no implementation commit |
 | T01X (failed evidence; repairs 2/2) | 8 | historical uncommitted exact ten-path candidate; no active ownership and no implementation commit |
 | T01Y (done; process-accepted `4bb55b3`) | 9 | exact `core/cli.mjs`, `core/store.mjs`, `core/journal-v2.mjs`, `core/domain-v2.mjs`, `core/legacy-v1.mjs`, `references/v2-contract.schema.json`, `references/projection-v2.schema.json`, `references/inspect-v1.schema.json`, `tests/core/integration-seams.test.mjs`, `tests/core/truth-closure.test.mjs` |
-| T02A (pending; candidate-WIP preserved) | 10 | exact `references/projection-v2.schema.json`; `scripts/lib/core/domain-v2.mjs`; `scripts/tests/core/migration-invariants.test.mjs` |
-| T01Z (pending) | 11 | successor core input/journal/domain/CLI; v3 schemas/templates; core+journal-races registry/tests; no migration/continuity/Graphify/docs implementation |
-| T02 (pending) | 12 | `scripts/lib/migration/`; `scripts/tests/migration/` |
-| T03 (pending; candidate-WIP preserved) | 12 | `scripts/lib/continuity/`; `scripts/tests/continuity/` |
-| T04 (pending; candidate-WIP preserved) | 12 | `scripts/lib/graphify/`; `scripts/tests/graphify/` |
-| T05 (pending) | 13 | Skill/package references, security, examples, validator/metadata; no runtime edits |
-| T06 (pending, read-only) | 14 | integrated suites, OS evidence, independent/security review and manifest audit; findings return to owner |
+| T00P (pending) | 10 | root `scripts/package-inventory.mjs`, package validator/tests, package scripts; lockfile only mechanical |
+| T02A (pending; candidate-WIP preserved) | 11 | exact `references/projection-v2.schema.json`; `scripts/lib/core/domain-v2.mjs`; `scripts/tests/core/migration-invariants.test.mjs` |
+| T01Z (pending) | 12 | successor core input/journal/domain/CLI; v3 schemas/templates; core+journal-races registry/tests; no migration/continuity/Graphify/docs implementation |
+| T02 (pending) | 13 | `scripts/lib/migration/`; `scripts/tests/migration/` |
+| T03 (pending; candidate-WIP preserved) | 13 | continuity module/tests + mechanical accepted-path package inventory delta |
+| T04 (pending; candidate-WIP preserved) | 14 | Graphify module/tests + mechanical accepted-path package inventory delta; serialized after T03 |
+| T05 (pending) | 15 | Skill/package references, security, examples, validator/metadata; no runtime edits |
+| T06 (pending, read-only) | 16 | integrated suites, OS evidence, independent/security review and manifest audit; findings return to owner |
 
-T01, T01U and T01Y are historical done; T01R/T01S/T01T/T01V/T01W/T01X are terminal failed. Security/user acceptance remain false. T02A/T03/T04 current bytes are candidate input only and current successor status is pending. T02A receives fresh review first (wave 10), T01Z freezes the versioned successor seams (wave 11), T02/T03/T04 reconcile disjoint zones in wave 12, T05 follows actual runtime in wave 13, and read-only T06 runs final integration/reviews in wave 14.
+T01, T01U and T01Y are historical done; T01R/T01S/T01T/T01V/T01W/T01X are terminal failed. Security/user acceptance remain false. T02A/T03/T04 bytes are candidate input only. T00P fixes the package gate in wave 10; T02A fresh review is wave 11; T01Z is wave 12; T02/T03 are wave 13; T04 is wave 14 solely to serialize shared inventory after T03; T05/T06 are waves 15/16.
 
 ## Security and WIP rules
 
@@ -205,24 +206,25 @@ T01, T01U and T01Y are historical done; T01R/T01S/T01T/T01V/T01W/T01X are termin
 
 ## Plan validation: merge, payback, neighbour, G3
 
-- **Merge:** 16 is the ceiling and justified by immutable 9-ticket T01 history plus
-  seven finite successor records. T01Z cannot merge with T02A because candidate
+- **Merge:** 17 is justified by immutable 9-ticket T01 history plus eight current
+  work units. T00P cannot merge with T02A because its root package gate must commit
+  before candidate review; T01Z cannot merge with T02A because candidate
   projection WIP needs independent disposition first; T02/T03/T04 are separate
   write/failure domains; T05 cannot document before runtime; T06 is read-only.
-- **Payback:** T01Z delivers the smallest successor end-to-end path (bounded input
+- **Payback:** T00P makes package validation reach tests; T01Z then delivers the smallest successor end-to-end path (bounded input
   → append/replay/rebuild → inspect contract → registered cases). T02A/T02 close
   lossless migration, T03 continuity, T04 optional Graphify, T05 package, T06 proof.
 - **Neighbour:** terminal T01R–T01X history and commits T01/T01U/T01Y remain intact.
   T02A/T03/T04 WIP is preserved as candidate bytes, not accepted or deleted.
-- **G3 forward:** every live R01–R104 and D01–D28 maps in manifest to at least one
+- **G3 forward:** every live R01–R104 and D01–D29 maps in manifest to at least one
   done or pending ticket; no new requirement is `open`, `dropped` or orphaned.
-- **G3 backward:** T01Z pays D22/D23/D27 and the successor core rows; T02A/T02
+- **G3 backward:** T00P pays D29/package-gate rows; T01Z pays D22/D23/D27 and the successor core rows; T02A/T02
   pay D21/D27/D28 and lossless migration; T03 pays continuity/filter/D28 rows;
   T04 pays Graphify coexistence D24/D25/D28; T05 pays progressive-disclosure
   package/docs; T06 pays D12/D23/D26/D28, the final matrix and review rows.
   Historical tickets retain original parents.
-- **G3 complete:** state/interfaces/tickets publish 16 records and 14 waves. Wave 12
-  T02/T03/T04 zones are disjoint. Candidate/failed work is never acceptance.
+- **G3 complete:** state/interfaces/tickets publish 17 records and 16 waves. Wave 13
+  T02/T03 zones are disjoint; T04 is serialized for shared inventory. Candidate/failed work is never acceptance.
 
 ## Из таска 01 — runnable v2 core
 
@@ -233,7 +235,7 @@ T01, T01U and T01Y are historical done; T01R/T01S/T01T/T01V/T01W/T01X are termin
 - Wave-2 module handlers are seeded in `scripts/lib/{migration,continuity,graphify}/index.mjs`; their owners replace only their own handler internals.
 - Closed artifacts: v2 event contract, v2 projection, inspect v1 envelope and init-v2 template schemas.
 - Test runner: `node .codex/skills/project-memory/scripts/test-project-memory.mjs --suite <core|migration|continuity|graphify>`; no suite flag preserves the full v1 hardening path plus discovered suites.
-- Known concern: `npm run check` stays red until T05 updates the package allowlist/hash contract for intentional new files; the T01Y run stopped only at that expected validator boundary and did not reach `npm test`. Current direct accepted core/default state is `23/0`.
+- D29 supersedes the old T05-later assumption: `npm run check` is red before tests because the v1 whole-checkout package gate rejects committed HEAD paths; T00P fixes classification and mutable-source pins before T02A. Historical core `23/0` remains separate evidence.
 - Discovered contract D01: `TaskDef.requiredForGoal` is the only goal-completion membership flag; `userFacing` is presentation only.
 - Discovered contract D02: planned `task.revised` attaches newly declared task-owned criteria without dangling references; it preserves task goal/owner/visibility/requiredness and is forbidden after start.
 - Discovered contract D03: public callers cannot inject freshness authority into persistence; append/complete transitions re-observe live state through the internal journal/CLI seam.
@@ -316,6 +318,7 @@ The T01Y bullets are frozen by process through exact-ten commit `4bb55b3ba54800f
 | T01Z `domain-v3` | exact Result/17 entities/enums/actors/evidence/freshness schemas + reducer; first-class `NextActionV1` | registry parity, actor/transition/authorizing-evidence rules |
 | T01Z `cli-v2` | ten top-level commands, exact filters/exits, bounded atomic output | no partial stdout, network, install, daemon/background |
 | T01Z/T06 `test-registry` | suites `core|journal-races|migration|continuity|graphify|package`; case counts | no zero-case/file-PASS/first-fail false green |
+| T00P `package-gate` | classified distributable/repo-control inventory + counted package cases | reject-before-exclusion, unclassified failure, immutable-fixture-only hashes |
 | T02A/T02 `migration` | v1/v2→v3 dry-run/start/resume/rollback + MigrationReceiptV2 | exact original IDs, full-journal bounded staging, one atomic commit, phase/idempotence/no-inference |
 | T03 `continuity` | coordinator inspect, top-level handoff, history/entity drill-down/filter closure | unrelated records, raw payloads, local shadow schema/validator |
 | T04 `graphify` | observe + version-qualified `query|path|explain` | Graphify authority, sidecars, generic argv, credentials, PM writes |

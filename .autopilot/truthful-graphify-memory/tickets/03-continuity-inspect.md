@@ -1,12 +1,12 @@
 # 03 — Fresh-chat continuity, four-axis freshness, public handoff and drill-down
 
-**Требования:** R03–R05, R07–R16, R17i, R18i, R22–R45, R47, R51, R53, R67–R82, R91, R97, R100, D05, D08–D11, D27, D28
+**Требования:** R03–R05, R07–R16, R17i, R18i, R22–R45, R47, R51, R53, R67–R82, R91, R97, R100, D05, D08–D11, D27–D29
 **Blocked by:** 01Z (historical 01/01U/01Y readable; failed 01R–01X не dependency)
-**Волна:** 12
+**Волна:** 13
 **Status:** pending (preserved candidate-WIP; successor acceptance not started)
 **Candidate started:** `2026-08-17T15:42:57.515+03:00`
 **Historical baseline:** T01Y `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`; successor waits for T01Z
-**Зона:** `.codex/skills/project-memory/scripts/lib/continuity/` · `.codex/skills/project-memory/scripts/tests/continuity/`
+**Зона:** `.codex/skills/project-memory/scripts/lib/continuity/` · `.codex/skills/project-memory/scripts/tests/continuity/` · `scripts/package-inventory.mjs` mechanical accepted-path registration only
 
 ## Retry contract и точные seams
 
@@ -41,6 +41,10 @@
   never blockers;
 - registered nonempty `continuity` cases report full counts and mutation-sensitive
   closure/output oracles. Historical candidate tests alone are not acceptance.
+
+T00P does not register or accept current untracked continuity candidate paths. The
+future T03 commit owns its exact mechanical inventory delta; T04 waits for that
+shared-file change before making its own registration.
 
 ## Что должно заработать
 

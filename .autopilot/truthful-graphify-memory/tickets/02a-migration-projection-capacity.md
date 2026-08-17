@@ -1,9 +1,9 @@
 # 02A — Bounded migration receipt and 50-record projection capacity
 
 **Требования:** R02, R10, R13, R17i, R18i, R56, R92, R96, R98, D21, D28
-**Blocked by:** 01Y
-**Волна:** 10
-**Status:** pending
+**Blocked by:** 01Y, 00P
+**Волна:** 11
+**Status:** review (blocked by 00P; uncommitted and unaccepted)
 **Зона:** `.codex/skills/project-memory/references/projection-v2.schema.json` · `.codex/skills/project-memory/scripts/lib/core/domain-v2.mjs` · `.codex/skills/project-memory/scripts/tests/core/migration-invariants.test.mjs`
 
 ## Build discovery и точный replan
@@ -24,6 +24,8 @@ acceptance false. Bytes сохраняются без reset/delete и прове
 legacy/migration baseline. Acceptance требует независимого diff/schema/domain
 review, mutation-sensitive 0/49/50/51 fixture, deterministic rebuild, exact
 three-path scope и явного отчёта, что unrelated T03/T04 WIP не стало PASS.
+Fresh review starts only after committed T00P makes package validation reach tests;
+the D29 evidence and gate commit do not accept these three candidate paths.
 
 ## Что должно заработать
 

@@ -2,7 +2,7 @@
 
 **Требования:** R02, R10, R13, R17i, R18i, R41, R56, R79, R82, R92, R96, R98, D04, D07, D09, D21, D27, D28
 **Blocked by:** 02A, 01Z (historical 01/01U/01Y readable; failed 01R–01X не dependency)
-**Волна:** 12
+**Волна:** 13
 **Status:** pending
 **Replanned:** `2026-08-17T15:57:12.046+03:00` after the accepted projection contract proved unable to preserve a valid 50-record v1 checkpoint plus its mandatory receipt
 **Unblocked by:** T01Y `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`

@@ -1127,6 +1127,51 @@ Created/changed/deleted/unchanged reported. При mutation результат �
 ownership-safe; cleanup failure reported. Durable claim требует fresh source и
 canonical Project Memory evidence.
 
+## D29 — package-gate bootstrap before successor work
+
+Fresh isolated evidence for `HEAD + T02A` is terminal only for the package gate:
+
+- `npm run check` exited 1 in `validate-package` before any test command;
+- the v1 validator treated the whole checkout as the exact distributable package:
+  21 allowed paths versus 86 tracked paths, rejecting 65 paths already present at
+  HEAD (26 `.autopilot`, 38 committed Skill v2/core, 1 `docs/research`);
+- after inventory classification, stale SHA pins for mutable
+  `project-memory.mjs` and `test-project-memory.mjs` would be the next gate failure;
+- the same isolated candidate's historical core file-run reported 23/23 passing,
+  while `npm run audit:dev` exited 0 with 0 vulnerabilities. Those facts do not make
+  `npm run check` green and are not registered-case or T02A acceptance.
+
+T00P changes only the repository package gate before T02A review. Its normative
+model classifies every in-scope path exactly once:
+
+```text
+distributableInventory = explicit repo-relative regular files shipped in Skill/package
+repoControlInventory   = explicit tracked regular repo-only entries, limited to
+                         .autopilot/** and docs/research/**
+rejected               = runtime/private/generated, reparse/link/unsupported type,
+                         unsafe path, duplicate classification or unclassified path
+```
+
+Safety classification runs **before** any repo-only exclusion: runtime stores/data,
+symlink/junction/reparse/unsupported entries and unsafe paths cannot disappear
+under `.autopilot/**`, `docs/research/**` or another ignored prefix. Repo-control
+classification is narrow and explicit, never “everything outside Skill”. Every
+tracked/inventory candidate not classified exactly once fails closed.
+
+Mutable implementation/runner sources have no SHA pin. Hash pins remain only for
+explicitly named immutable compatibility fixtures whose byte identity is itself the
+contract. Package cases have stable IDs and always report
+`found/executed/passed/failed/skipped`; zero found/executed and an empty expected
+inventory fail. `npm run check` must pass this gate and actually reach its test
+command; reachability does not prove successor tests pass.
+
+This is a seventeenth record only because nine T01/T01R–T01Y records are immutable
+done/failed history and eight current units remain (T00P, T02A, T01Z, T02–T06).
+It cannot merge into T02A: T00P owns only root package-gate files and must commit
+before T02A's unaccepted three-path candidate can receive meaningful `npm check`.
+T03/T04 candidate new-path registrations are not accepted by bootstrap; their
+future mechanical inventory deltas share one file and therefore run serially.
+
 ## Progressive-disclosure package
 
 `SKILL.md` содержит только exact trigger, purpose, mandatory workflow, key
@@ -1257,12 +1302,14 @@ contract fail rather than disappear into prose.
 | `migration` | `migrateTo3`, resume, rollback, receipt validation | original IDs/full-journal staging/atomic commit/recovery | T02A/T02 |
 | `continuity` | inspect, top-level handoff, history/drill-down | closure/live context | T03 |
 | `graphify` | observe + version-qualified operations | tokenizer/temp/runner/effects | T04 |
+| `package-gate` | classified distributable/repo-control inventories + validator cases | reject-before-exclusion, immutable-fixture hashes | T00P |
 | `package` | SKILL/references/examples/validator | parity/inventory | T05 |
 | `verification` | case registry + independent/security reviews | counts/status | T01Z/T06 |
 
-T02A candidate is reviewed first; T01Z owns successor core next; only then T02,
-T03 and T04 reconcile preserved candidate WIP in parallel disjoint zones. Missing
-upstream seam is BLOCKED/replan, never a shadow parser/schema/validator.
+T00P package gate commits first; blocked T02A review then resumes, followed by T01Z.
+T02/T03 run in wave 13; T04 follows T03 only to serialize the shared mechanical
+inventory delta. Missing upstream seam is BLOCKED/replan, never a shadow parser,
+schema, validator or unclassified path exception.
 
 `manifest.md` is the row-level acceptance matrix. Group routing:
 
@@ -1278,6 +1325,7 @@ upstream seam is BLOCKED/replan, never a shadow parser/schema/validator.
 | R93–R94 | T05, T06 | exact package layout/parity/inventory |
 | R95–R103 | T01Z, T02–T06 | non-empty suites, OS evidence, reviews, final audit |
 | R104 | T05, T06 | six-field update workflow + process audit |
+| D29 | T00P | package gate reaches tests before T02A review; registrations remain explicit |
 
 ## Stop condition
 

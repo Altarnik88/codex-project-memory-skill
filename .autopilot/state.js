@@ -20,20 +20,20 @@ window.STATE =
     }
   ],
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T18:12:05.404+03:00",
+  "updatedAt": "2026-08-17T18:37:54.7658249+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
     { "id": "manifest",  "status": "done", "startedAt": "2026-08-15T21:30:17+03:00", "finishedAt": "2026-08-15T21:31:08+03:00" },
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
-    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "16 записей, 14 волн; amendment 2026-08-17: T02A review → T01Z successor core → T02/T03/T04 → T05 → T06" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 из 16 historical process scopes done; 6 failed preserved; T02A repair candidate moved to review; T02A/T03/T04 bytes remain unaccepted candidate input" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "historical T01Y process review retained; T02A repair is under fresh review; independent review, security review and user acceptance remain pending" },
+    { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "17 записей, 16 волн; D29: T00P package gate → blocked T02A review → T01Z → T02/T03 → T04 → T05 → T06" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 done, 6 failed preserved; T00P pending; T02A remains uncommitted review blocked by T00P; T03/T04 bytes and registrations unaccepted" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T02A review paused on D29 package gate; independent review, security review and user acceptance remain pending" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 132, "done": 6, "inTicket": 126, "inSpec": 0,
+    "total": 133, "done": 6, "inTicket": 127, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -858,18 +858,42 @@ window.STATE =
       "concerns": ["T01X behavior CLEAN/truth exit 0 and integration exit 0 remain failed-ticket evidence, not independent acceptance", "T01X repairs exhausted at 2 of 2 and no T01X implementation commit exists", "D20 is test-strength closure for an already production-correct retained in-lock recheck, not new public capability", "T01Y implementation is accepted by process; security and user acceptance remain explicitly false", "npm run check remains expected red only on the T05-owned package-validator allowlist gap and skipped npm test", "The required validator named two runtime-store files while enumerating unexpected paths; their contents were never opened or read", "No eleventh implementation path entered commit 4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec"]
     },
     {
+      "id": "00P",
+      "title": "Classified package-gate bootstrap",
+      "requirements": ["R17i", "R21", "R65", "R93-R95", "R98", "R99", "D29"],
+      "blockedBy": ["01Y"],
+      "wave": 10,
+      "zone": ["scripts/package-inventory.mjs", "scripts/validate-package.mjs", "scripts/test-validate-package.mjs", "package.json", "package-lock.json only if mechanical"],
+      "status": "pending",
+      "retries": 0,
+      "repairs": 0,
+      "implementationAccepted": false,
+      "securityAccepted": false,
+      "userAccepted": false,
+      "discoveryEvidence": {
+        "scope": "isolated HEAD plus uncommitted T02A candidate",
+        "npmCheck": "exit 1 in validate-package before tests; 21 allowed, 86 tracked, 65 rejected, all rejected paths already at HEAD",
+        "rejectedAtHead": { "autopilot": 26, "committedSkillV2Core": 38, "docsResearch": 1 },
+        "nextKnownGate": "stale SHA pins for mutable project-memory.mjs and test-project-memory.mjs",
+        "auditDev": "exit 0; 0 vulnerabilities",
+        "core": "isolated historical file-run 23/23 pass; not registered-case or T02A acceptance"
+      },
+      "acceptance": "Explicit distributable and limited repo-control inventories; reject runtime/reparse/unsupported before exclusion; unclassified paths fail; mutable-source pins removed; only immutable fixture hashes retained; registered counted package cases including empty-set failure; check reaches tests.",
+      "concerns": ["T02A remains review/uncommitted and cannot be accepted before this gate commits", "T03/T04 candidate paths and future inventory registrations remain unaccepted and serialized"]
+    },
+    {
       "id": "02A",
       "title": "Candidate projection-capacity review prerequisite",
       "requirements": ["R02", "R10", "R13", "R17i", "R18i", "R56", "R92", "R96", "R98", "D21", "D28"],
-      "blockedBy": ["01Y"],
-      "wave": 10,
+      "blockedBy": ["01Y", "00P"],
+      "wave": 11,
       "zone": [".codex/skills/project-memory/references/projection-v2.schema.json", ".codex/skills/project-memory/scripts/lib/core/domain-v2.mjs", ".codex/skills/project-memory/scripts/tests/core/migration-invariants.test.mjs"],
       "status": "review",
       "startedAt": "2026-08-17T18:04:30.395+03:00",
       "finishedAt": null,
       "repairs": 1,
       "retries": 0,
-      "reviewStatus": "pending",
+      "reviewStatus": "blocked-by-00P",
       "reviewQueuedAt": "2026-08-17T16:13:09.835+03:00",
       "implementationAccepted": false,
       "securityAccepted": false,
@@ -901,7 +925,7 @@ window.STATE =
       "title": "Bounded successor core and security oracle",
       "requirements": ["R19", "R21", "R22-R75", "R79-R82", "R84", "R91", "R95", "R96", "R98", "R99", "D22", "D23", "D27"],
       "blockedBy": ["02A"],
-      "wave": 11,
+      "wave": 12,
       "zone": ["scripts/project-memory.mjs", "scripts/lib/core/", "scripts/tests/core/", "scripts/tests/journal-races/", "references successor schemas"],
       "status": "pending",
       "implementationAccepted": false,
@@ -915,7 +939,7 @@ window.STATE =
       "title": "Миграция v1/v2→v3 и prepared-state recovery",
       "requirements": ["R02", "R10", "R13", "R17i", "R18i", "R41", "R56", "R79", "R82", "R92", "R96", "R98", "D04", "D07", "D09", "D21", "D27", "D28"],
       "blockedBy": ["02A", "01Z"],
-      "wave": 12,
+      "wave": 13,
       "zone": ["scripts/lib/migration/", "scripts/tests/migration/"],
       "status": "pending",
       "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
@@ -943,10 +967,10 @@ window.STATE =
     {
       "id": "03",
       "title": "Continuity, freshness, inspect, history и handoff",
-      "requirements": ["R03-R05", "R07-R16", "R17i", "R18i", "R22-R45", "R47", "R51", "R53", "R67-R82", "R91", "R97", "R100", "D05", "D08-D11", "D27", "D28"],
+      "requirements": ["R03-R05", "R07-R16", "R17i", "R18i", "R22-R45", "R47", "R51", "R53", "R67-R82", "R91", "R97", "R100", "D05", "D08-D11", "D27-D29"],
       "blockedBy": ["01Z"],
-      "wave": 12,
-      "zone": ["scripts/lib/continuity/", "scripts/tests/continuity/"],
+      "wave": 13,
+      "zone": ["scripts/lib/continuity/", "scripts/tests/continuity/", "scripts/package-inventory.mjs mechanical registration"],
       "status": "pending",
       "candidateStartedAt": "2026-08-17T15:42:57.515+03:00",
       "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
@@ -961,15 +985,15 @@ window.STATE =
         "blockerId": "D05",
         "blocker": "inspect-v1 envelope не имел required structured fields, а v2 history --subject не делегировался continuity для linked history"
       },
-      "candidateDisposition": "Uncommitted T03 bytes are preserved as candidate input; successor acceptance includes public handoff/rebuild, closure-preserving drill-down, filters, freshness axes and zero partial stdout."
+      "candidateDisposition": "Uncommitted T03 bytes and proposed inventory registration are candidate input only; successor acceptance includes public handoff/rebuild, closure-preserving drill-down, filters, freshness axes and zero partial stdout."
     },
     {
       "id": "04",
       "title": "Опциональная совместимость с Graphify",
-      "requirements": ["R09", "R13", "R17i", "R18i", "R21", "R63", "R65", "R80", "R82-R91", "R97", "R98", "D06", "D10", "D11", "D24", "D25", "D28"],
-      "blockedBy": ["01Z"],
-      "wave": 12,
-      "zone": ["scripts/lib/graphify/", "scripts/tests/graphify/"],
+      "requirements": ["R09", "R13", "R17i", "R18i", "R21", "R63", "R65", "R80", "R82-R91", "R97", "R98", "D06", "D10", "D11", "D24", "D25", "D28", "D29"],
+      "blockedBy": ["01Z", "03"],
+      "wave": 14,
+      "zone": ["scripts/lib/graphify/", "scripts/tests/graphify/", "scripts/package-inventory.mjs mechanical registration"],
       "status": "pending",
       "candidateStartedAt": "2026-08-17T15:42:57.515+03:00",
       "unblockedByCommit": "4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec",
@@ -984,14 +1008,14 @@ window.STATE =
         "blockerId": "D06",
         "blocker": "core CLI отклонял --graph/--timeout-ms/-- delimiter и не мог передать bounded argv contract Graphify adapter без workaround"
       },
-      "candidateDisposition": "Uncommitted T04 bytes are preserved as candidate input; Graphify stays optional and non-authoritative, with graph.json-only snapshots, exact operation argv, counts, producer/CLI version separation, stamp side-effect detection and absent/poisoned PATH equivalence."
+      "candidateDisposition": "Uncommitted T04 bytes and proposed inventory registration are candidate input only; registration runs after T03 and Graphify stays optional/non-authoritative with graph-only snapshots, exact argv/counts/version/effect/PATH limits."
     },
     {
       "id": "05",
       "title": "Skill docs, package contract, examples и schemas",
       "requirements": ["R01-R03", "R09-R14", "R17i", "R18i", "R21", "R43", "R65", "R72", "R83-R85", "R93", "R94", "R100", "R104", "D07-D11", "D21", "D23-D25", "D27"],
       "blockedBy": ["02", "03", "04"],
-      "wave": 13,
+      "wave": 15,
       "zone": ["SKILL.md", "references docs", "README.md", "SECURITY.md", "examples/", "package contract"],
       "status": "pending",
       "retries": 0,
@@ -1000,9 +1024,9 @@ window.STATE =
     {
       "id": "06",
       "title": "Final integration, independent review и security review",
-      "requirements": ["R19-R21", "R38", "R42", "R45", "R46", "R53", "R57-R65", "R72", "R75", "R83", "R85", "R94-R104", "D12", "D23", "D26", "D28"],
+      "requirements": ["R19-R21", "R38", "R42", "R45", "R46", "R53", "R57-R65", "R72", "R75", "R83", "R85", "R94-R104", "D12", "D23", "D26", "D28", "D29"],
       "blockedBy": ["05"],
-      "wave": 14,
+      "wave": 16,
       "zone": ["read-only final suite and review evidence"],
       "status": "pending",
       "implementationAccepted": false,
@@ -1079,6 +1103,14 @@ window.STATE =
       "from": { "ticketRecords": 14, "waves": 12 },
       "to": { "ticketRecords": 16, "waves": 14 },
       "coverageReset": "pending independent G2",
+      "userAcceptance": "pending"
+    },
+    {
+      "at": "2026-08-17T18:37:54.7658249+03:00",
+      "reason": "D29 isolated evidence proves npm run check is blocked before tests by the v1 whole-checkout package gate and mutable-source pins. T00P is a separate prerequisite because nine T01 records are immutable history and package-gate ownership cannot merge into the uncommitted three-path T02A review. Pending waves shift; T03/T04 inventory deltas serialize without accepting their candidates.",
+      "from": { "ticketRecords": 16, "waves": 14 },
+      "to": { "ticketRecords": 17, "waves": 16 },
+      "g2": "unchanged; no full rerun for discovered D29 row",
       "userAcceptance": "pending"
     }
   ],
