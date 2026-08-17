@@ -2,15 +2,18 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync,
-  readSync, readlinkSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync,
+  linkSync, readSync, readlinkSync, renameSync, rmSync, unlinkSync, writeFileSync, writeSync,
 } from 'node:fs';
 import path from 'node:path';
 
 import {
   MAX_EVENT_BYTES, MAX_JOURNAL_BYTES, MemoryError, ZERO_HASH, buildEnvelope, canonicalV2,
-  foldV2, validateDraftForPersistence,
+  evidencePolicyFacts, foldV2, validateDraftForPersistence, validateDraftShape,
 } from './domain-v2.mjs';
-import { assertOwnedFile, assertPathSafe, assertStoreSafe, detectStoreVersion, openStore, readV2Journal, storePaths } from './store.mjs';
+import {
+  assertMutationAllowed, assertOwnedFile, assertPathSafe, assertStoreSafe, detectStoreVersion,
+  gitAdminTopology, openStore, readOwnedFileBounded, readV2Journal, storePaths,
+} from './store.mjs';
 
 const MAX_PROJECTION_BYTES = 64 * 1024;
 const MAX_STATUS_BYTES = 2 * 1024 * 1024;
@@ -20,6 +23,55 @@ const MAX_WORKSPACE_FILE_BYTES = 1024 * 1024;
 function nowIso(clock) {
   const value = typeof clock === 'function' ? clock() : new Date();
   return (value instanceof Date ? value : new Date(value)).toISOString();
+}
+
+function publicOptions(options, allowed, label) {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new MemoryError(`${label} options are invalid`, 3);
+  }
+  let prototype;
+  let keys;
+  try {
+    prototype = Object.getPrototypeOf(options);
+    keys = Reflect.ownKeys(options);
+  } catch {
+    throw new MemoryError(`${label} options are invalid`, 3);
+  }
+  if ((prototype !== Object.prototype && prototype !== null)
+    || keys.some((key) => typeof key !== 'string' || !Object.hasOwn(allowed, key))) {
+    throw new MemoryError(`${label} options are invalid`, 3);
+  }
+  const verified = Object.create(null);
+  try {
+    for (const [key, type] of Object.entries(allowed)) {
+      if (!keys.includes(key)) continue;
+      const value = options[key];
+      if (value !== undefined && typeof value !== type) throw new MemoryError(`${label} options are invalid`, 3);
+      verified[key] = value;
+    }
+  } catch {
+    throw new MemoryError(`${label} options are invalid`, 3);
+  }
+  return verified;
+}
+
+function testBarrier(point, details) {
+  if (process.env.NODE_ENV !== 'test' || process.env.PROJECT_MEMORY_TEST_BARRIER_POINT !== point) return;
+  const directory = process.env.PROJECT_MEMORY_TEST_BARRIER_DIR;
+  if (!directory || !existsSync(directory)) throw new MemoryError('test race barrier is unavailable', 3);
+  const ready = path.join(directory, 'ready.json');
+  const release = path.join(directory, 'release');
+  try {
+    writeFileSync(ready, `${JSON.stringify({ point, ...details })}\n`, { flag: 'wx', mode: 0o600 });
+  } catch {
+    throw new MemoryError('test race barrier is unavailable', 3);
+  }
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + 15_000;
+  while (!existsSync(release)) {
+    if (Date.now() >= deadline) throw new MemoryError('test race barrier timed out', 3);
+    Atomics.wait(sleeper, 0, 0, 10);
+  }
 }
 
 function sha256(value) { return createHash('sha256').update(value).digest('hex'); }
@@ -97,18 +149,7 @@ function sourceRefState(root, sourceRef) {
   try {
     assertPathSafe(root, absolute);
     if (!existsSync(absolute)) return 'stale';
-    const details = lstatSync(absolute);
-    if (!details.isFile() || details.isSymbolicLink() || details.nlink !== 1 || details.size > MAX_WORKSPACE_FILE_BYTES) return 'unknown';
-    let fd; let bytes;
-    try {
-      fd = openSync(absolute, 'r');
-      const opened = assertFdOwned(absolute, fd, 'freshness source');
-      if (opened.size > MAX_WORKSPACE_FILE_BYTES) return 'unknown';
-      bytes = Buffer.alloc(opened.size); let offset = 0;
-      while (offset < bytes.length) { const count = readSync(fd, bytes, offset, bytes.length - offset, null); if (count === 0) break; offset += count; }
-      if (offset !== bytes.length) return 'unknown';
-      assertFdOwned(absolute, fd, 'freshness source');
-    } finally { if (fd !== undefined) closeSync(fd); }
+    const bytes = readOwnedFileBounded(absolute, MAX_WORKSPACE_FILE_BYTES, 'freshness source');
     const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     const digest = sha256(decoded.replaceAll('\r\n', '\n').replaceAll('\r', '\n'));
     return digest === sourceRef.contentSha256 ? 'current' : 'stale';
@@ -125,6 +166,7 @@ function combineFreshness(values) {
 function policyFreshness(root, evidence, policy, now) {
   if (policy.kind === 'not_applicable') return 'not_applicable';
   if (policy.kind === 'immutable_until_superseded') return 'fresh';
+  if (policy.kind === 'source_digest' && !evidencePolicyFacts({ ...evidence, policy }).sourceBound) return 'unknown';
   const sourceStates = evidence.sourceRefs.map((sourceRef) => sourceRefState(root, sourceRef));
   let result = sourceStates.includes('stale') ? 'stale' : sourceStates.includes('unknown') ? 'unknown' : 'fresh';
   if (policy.kind === 'max_age' && result === 'fresh') {
@@ -151,38 +193,126 @@ function observeCompletionFreshness(root, state, recordedAt, workspaceNow) {
 }
 
 function lockPath(root) {
-  const value = git(root, ['rev-parse', '--git-path', 'project-memory.checkpoint.lock']).trim();
-  return path.isAbsolute(value) ? path.normalize(value) : path.resolve(root, value);
+  return gitAdminTopology(root).lock;
 }
 
 function assertFdOwned(file, fd, label) {
-  const byPath = lstatSync(file); const opened = fstatSync(fd);
-  if (!byPath.isFile() || !opened.isFile() || byPath.nlink !== 1 || opened.nlink !== 1 || byPath.dev !== opened.dev || byPath.ino !== opened.ino) throw new MemoryError(`${label} ownership changed`, 3);
-  return opened;
+  try {
+    const byPath = lstatSync(file, { bigint: true }); const opened = fstatSync(fd, { bigint: true });
+    if (!byPath.isFile() || !opened.isFile() || byPath.nlink !== 1n || opened.nlink !== 1n
+      || byPath.dev !== opened.dev || byPath.ino !== opened.ino) {
+      throw new MemoryError(`${label} ownership changed`, 3);
+    }
+    return opened;
+  } catch (error) {
+    if (error instanceof MemoryError) throw error;
+    throw new MemoryError(`${label} ownership changed`, 3);
+  }
 }
 
-function acquireLock(root, clock) {
+function retainedIdentity(retained) {
+  return typeof retained === 'number' ? fstatSync(retained, { bigint: true }) : retained;
+}
+
+function pathOwnsRetained(file, retained, { directory = false, expectedLinks } = {}) {
+  try {
+    if (typeof expectedLinks !== 'bigint' || expectedLinks < 1n) return false;
+    const byPath = lstatSync(file, { bigint: true });
+    const identity = retainedIdentity(retained);
+    const typeMatches = directory
+      ? byPath.isDirectory() && identity.isDirectory()
+      : byPath.isFile() && identity.isFile();
+    return typeMatches && byPath.nlink === expectedLinks
+      && byPath.dev === identity.dev && byPath.ino === identity.ino;
+  } catch {
+    return false;
+  }
+}
+
+function assertRetainedPath(file, retained, label, options) {
+  if (!pathOwnsRetained(file, retained, options)) throw new MemoryError(`${label} ownership changed`, 3);
+  return retainedIdentity(retained);
+}
+
+// Recovery only: extra aliases must survive, so restoring the prior inode cannot use
+// its observed link count as cleanup authority. Every destructive caller uses expectedLinks.
+function assertRetainedIdentity(file, retained, label) {
+  try {
+    const byPath = lstatSync(file, { bigint: true });
+    const identity = retainedIdentity(retained);
+    if (!byPath.isFile() || !identity.isFile()
+      || byPath.dev !== identity.dev || byPath.ino !== identity.ino) {
+      throw new MemoryError(`${label} ownership changed`, 3);
+    }
+    return byPath;
+  } catch (error) {
+    if (error instanceof MemoryError) throw error;
+    throw new MemoryError(`${label} ownership changed`, 3);
+  }
+}
+
+function retireOwnedPath(file, retained, label, { directory = false, barrierPoint, expectedLinks } = {}) {
+  assertRetainedPath(file, retained, label, { directory, expectedLinks });
+  if (barrierPoint) testBarrier(barrierPoint, { target: file });
+  const retired = `${file}.retired-${process.pid}-${randomUUID()}`;
+  try {
+    renameSync(file, retired);
+  } catch {
+    throw new MemoryError(`${label} cleanup failed`, 3);
+  }
+  if (!pathOwnsRetained(retired, retained, { directory, expectedLinks })) {
+    try {
+      if (!existsSync(file)) renameSync(retired, file);
+    } catch {
+      // The replacement remains retained at one of the two paths; never remove it speculatively.
+    }
+    throw new MemoryError(`${label} ownership changed`, 3);
+  }
+  try {
+    if (directory) rmSync(retired, { recursive: true, force: false });
+    else unlinkSync(retired);
+  } catch {
+    throw new MemoryError(`${label} cleanup failed`, 3);
+  }
+}
+
+function acquireLock(root) {
   const file = lockPath(root);
-  mkdirSync(path.dirname(file), { recursive: true });
   if (existsSync(file)) { assertOwnedFile(file, 'project-memory lock', { optional: false }); throw new MemoryError('project memory is locked by another or interrupted writer', 3); }
   let fd;
+  let identity;
   try { fd = openSync(file, 'wx', 0o600); } catch (error) { if (error?.code === 'EEXIST') throw new MemoryError('project memory is locked by another or interrupted writer', 3); throw new MemoryError('unable to acquire project-memory lock', 3); }
   try {
+    identity = fstatSync(fd, { bigint: true });
     assertFdOwned(file, fd, 'project-memory lock');
-    writeFileSync(fd, JSON.stringify({ pid: process.pid, acquiredAt: nowIso(clock) }));
+    writeFileSync(fd, JSON.stringify({ pid: process.pid, acquiredAt: nowIso() }));
+    if (process.env.NODE_ENV === 'test' && process.env.PROJECT_MEMORY_TEST_FAIL_V2_LOCK_METADATA === '1') {
+      throw new Error('simulated v2 lock metadata failure');
+    }
     fsyncSync(fd);
   } catch {
+    try {
+      if (identity) retireOwnedPath(file, fd, 'project-memory lock', {
+        barrierPoint: 'journal-lock-failure-cleanup', expectedLinks: 1n,
+      });
+    } catch {}
     try { closeSync(fd); } catch {}
-    try { if (existsSync(file) && lstatSync(file).nlink === 1) unlinkSync(file); } catch {}
     throw new MemoryError('unable to initialize project-memory lock', 3);
   }
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    assertFdOwned(file, fd, 'project-memory lock');
-    closeSync(fd);
-    unlinkSync(file);
+    let failure;
+    try {
+      retireOwnedPath(file, fd, 'project-memory lock', {
+        barrierPoint: 'journal-lock-release-cleanup', expectedLinks: 1n,
+      });
+    } catch (error) {
+      failure = error instanceof MemoryError ? error : new MemoryError('unable to release project-memory lock', 3);
+    }
+    try { closeSync(fd); } catch { failure ??= new MemoryError('unable to close project-memory lock', 3); }
+    if (failure) throw failure;
   };
 }
 
@@ -218,33 +348,173 @@ function validateInitInput(input) {
   return { projectDraft, goalDraft };
 }
 
-export function initializeV2(root, input, { clock = () => new Date() } = {}) {
+export function initializeV2(root, input, options = {}) {
+  if (arguments.length > 3) throw new MemoryError('initializeV2 options are invalid', 3);
+  const verifiedOptions = publicOptions(options, { clock: 'function' }, 'initializeV2');
+  const { clock = () => new Date() } = verifiedOptions;
+  assertMutationAllowed(root);
   const { projectDraft, goalDraft } = validateInitInput(input);
   openStore(root, { mode: 'write' });
-  if (detectStoreVersion(root) !== 'uninitialized' || existsSync(storePaths(root).current)) throw new MemoryError('project memory is already initialized', 3);
   const recordedAt = nowIso(clock); const epochId = `epoch-${randomUUID()}`; const workspaceAtRecord = workspace(root, recordedAt);
   const first = buildEnvelope(projectDraft, { epochId, sequence: 1, recordedAt, workspaceAtRecord, previousEventHash: ZERO_HASH });
   const second = buildEnvelope(goalDraft, { epochId, sequence: 2, recordedAt, workspaceAtRecord, previousEventHash: first.eventHash });
   const events = [first, second]; const state = foldV2(events); const historyBytes = Buffer.concat(events.map(eventBytes)); const currentBytes = projectionBytes(state);
-  const release = acquireLock(root, clock);
+  const release = acquireLock(root);
   const files = storePaths(root); const codex = path.join(root, '.codex'); const temporary = path.join(codex, `project-memory.tmp-${process.pid}-${randomUUID()}`);
+  let temporaryIdentity;
+  let installed = false;
   try {
+    assertMutationAllowed(root);
+    if (detectStoreVersion(root) !== 'uninitialized' || existsSync(files.current)) throw new MemoryError('project memory is already initialized', 3);
     assertPathSafe(root, codex); assertPathSafe(root, temporary); mkdirSync(codex, { recursive: true });
     if (existsSync(files.store)) throw new MemoryError('project memory is already initialized', 3);
+    assertMutationAllowed(root);
     mkdirSync(temporary, { recursive: false, mode: 0o700 });
+    temporaryIdentity = lstatSync(temporary, { bigint: true });
     writeOwnedFile(path.join(temporary, 'HISTORY.ndjson'), historyBytes); writeOwnedFile(path.join(temporary, 'CURRENT.json'), currentBytes); syncDirectory(temporary);
-    renameSync(temporary, files.store); syncDirectory(codex);
+    if (process.env.NODE_ENV === 'test' && process.env.PROJECT_MEMORY_TEST_FAIL_V2_INIT_TEMP === '1') {
+      throw new MemoryError('simulated v2 initialization temporary failure', 3);
+    }
+    assertMutationAllowed(root);
+    renameSync(temporary, files.store); installed = true; syncDirectory(codex);
     return { version: 2, epochId, sequence: 2, eventId: second.eventId, eventHash: second.eventHash, projection: 'current' };
   } finally {
-    if (existsSync(temporary)) rmSync(temporary, { recursive: true, force: true });
-    release();
+    let cleanupFailure;
+    if (!installed && temporaryIdentity) {
+      try {
+        retireOwnedPath(temporary, temporaryIdentity, 'project-memory initialization temporary', {
+          directory: true,
+          barrierPoint: 'journal-init-temp-cleanup',
+          expectedLinks: temporaryIdentity.nlink,
+        });
+      } catch (error) {
+        cleanupFailure = error instanceof MemoryError ? error : new MemoryError('project-memory initialization temporary cleanup failed', 3);
+      }
+    }
+    try { release(); } catch (error) { cleanupFailure ??= error; }
+    if (cleanupFailure) throw cleanupFailure;
   }
 }
 
 function atomicProjection(root, state) {
   const files = assertStoreSafe(root); const temporary = `${files.current}.tmp-${process.pid}-${randomUUID()}`; const bytes = projectionBytes(state);
   assertPathSafe(root, temporary);
-  try { writeOwnedFile(temporary, bytes); assertStoreSafe(root); renameSync(temporary, files.current); syncDirectory(files.store); } finally { if (existsSync(temporary)) { assertOwnedFile(temporary, 'projection temporary', { optional: false }); unlinkSync(temporary); } }
+  let fd;
+  let temporaryIdentity;
+  let previousFd;
+  let previousIdentity;
+  let backup;
+  let installed = false;
+  let renamed = false;
+  let failure;
+  try {
+    try { fd = openSync(temporary, 'wx', 0o600); } catch { throw new MemoryError('unable to create projection temporary', 3); }
+    temporaryIdentity = assertFdOwned(temporary, fd, 'projection temporary');
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = writeSync(fd, bytes, offset, bytes.length - offset);
+      if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - offset) {
+        throw new MemoryError('projection temporary returned an invalid write length', 3);
+      }
+      offset += count;
+    }
+    fsyncSync(fd);
+    assertFdOwned(temporary, fd, 'projection temporary');
+    if (process.env.NODE_ENV === 'test' && process.env.PROJECT_MEMORY_TEST_FAIL_V2_CURRENT_REPLACE === '1') {
+      throw new MemoryError('simulated v2 CURRENT projection failure', 3);
+    }
+    assertStoreSafe(root);
+    try {
+      previousFd = openSync(files.current, 'r');
+      previousIdentity = assertFdOwned(files.current, previousFd, 'CURRENT.json');
+      backup = `${files.current}.rollback-${process.pid}-${randomUUID()}`;
+      linkSync(files.current, backup);
+      assertRetainedPath(files.current, previousFd, 'CURRENT.json', { expectedLinks: 2n });
+      assertRetainedPath(backup, previousFd, 'CURRENT.json rollback link', { expectedLinks: 2n });
+      closeSync(previousFd);
+      previousFd = undefined;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+      previousFd = undefined;
+      previousIdentity = undefined;
+      backup = undefined;
+    }
+    assertFdOwned(temporary, fd, 'projection temporary');
+    testBarrier('journal-projection-before-rename', { temporary, current: files.current, rollback: backup });
+    assertFdOwned(temporary, fd, 'projection temporary');
+    if (backup) {
+      assertRetainedPath(files.current, previousIdentity, 'CURRENT.json', { expectedLinks: 2n });
+      assertRetainedPath(backup, previousIdentity, 'CURRENT.json rollback link', { expectedLinks: 2n });
+    }
+    renameSync(temporary, files.current);
+    renamed = true;
+    temporaryIdentity = assertFdOwned(files.current, fd, 'CURRENT.json');
+    syncDirectory(files.store);
+    closeSync(fd);
+    fd = undefined;
+    if (backup) {
+      retireOwnedPath(backup, previousIdentity, 'CURRENT.json rollback link', {
+        barrierPoint: 'journal-projection-rollback-cleanup', expectedLinks: 1n,
+      });
+      backup = undefined;
+    }
+    installed = true;
+  } catch (error) {
+    if (renamed && !installed) {
+      try {
+        let recovery;
+        if (backup) {
+          assertRetainedIdentity(backup, previousIdentity, 'CURRENT.json rollback link');
+          recovery = `${backup}.restore-${process.pid}-${randomUUID()}`;
+          assertPathSafe(root, recovery);
+          linkSync(backup, recovery);
+          assertRetainedIdentity(recovery, previousIdentity, 'CURRENT.json recovery link');
+        }
+        const installedRetained = fd ?? temporaryIdentity;
+        if (installedRetained && pathOwnsRetained(files.current, installedRetained, { expectedLinks: 1n })) {
+          if (existsSync(temporary)) throw new MemoryError('projection rollback path is occupied', 3);
+          renameSync(files.current, temporary);
+          assertRetainedPath(temporary, installedRetained, 'projection rollback temporary', { expectedLinks: 1n });
+        } else if (existsSync(files.current)) {
+          const quarantine = `${files.current}.quarantine-${process.pid}-${randomUUID()}`;
+          assertPathSafe(root, quarantine);
+          renameSync(files.current, quarantine);
+        }
+        renamed = false;
+        if (recovery) {
+          assertRetainedIdentity(recovery, previousIdentity, 'CURRENT.json recovery link');
+          renameSync(recovery, files.current);
+          assertRetainedIdentity(files.current, previousIdentity, 'CURRENT.json');
+        } else if (existsSync(files.current)) {
+          throw new MemoryError('CURRENT projection rollback failed', 3);
+        }
+        syncDirectory(files.store);
+      } catch {
+        error = new MemoryError('unable to preserve prior CURRENT projection', 3);
+      }
+    }
+    failure = error instanceof MemoryError ? error : new MemoryError('unable to install CURRENT projection', 3);
+  } finally {
+    if (backup && previousIdentity) {
+      const expectedLinks = renamed ? 1n : 2n;
+      if (pathOwnsRetained(backup, previousIdentity, { expectedLinks })) {
+        try { retireOwnedPath(backup, previousIdentity, 'CURRENT.json rollback link', { expectedLinks }); } catch { failure ??= new MemoryError('CURRENT projection rollback-link cleanup failed', 3); }
+      }
+    }
+    const temporaryRetained = fd ?? temporaryIdentity;
+    if (!installed && temporaryRetained && pathOwnsRetained(temporary, temporaryRetained, { expectedLinks: 1n })) {
+      try {
+        retireOwnedPath(temporary, temporaryRetained, 'projection temporary', {
+          barrierPoint: 'journal-projection-temp-cleanup', expectedLinks: 1n,
+        });
+      } catch { failure ??= new MemoryError('owned projection temporary cleanup failed', 3); }
+    }
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch { failure ??= new MemoryError('projection temporary could not be closed safely', 3); }
+    }
+    if (previousFd !== undefined) try { closeSync(previousFd); } catch { failure ??= new MemoryError('prior CURRENT descriptor could not be closed safely', 3); }
+  }
+  if (failure) throw failure;
 }
 
 function truncateTail(root, files, bytes) {
@@ -252,32 +522,82 @@ function truncateTail(root, files, bytes) {
   try { assertFdOwned(files.history, fd, 'HISTORY.ndjson'); ftruncateSync(fd, bytes); fsyncSync(fd); assertFdOwned(files.history, fd, 'HISTORY.ndjson'); } finally { closeSync(fd); }
 }
 
-function appendEvent(root, files, event) {
-  assertStoreSafe(root); const bytes = eventBytes(event); const existing = statSync(files.history).size;
-  if (existing + bytes.length > MAX_JOURNAL_BYTES) throw new MemoryError('HISTORY.ndjson would exceed the total size limit', 3);
-  const fd = openSync(files.history, 'a');
-  try { assertFdOwned(files.history, fd, 'HISTORY.ndjson'); let offset = 0; while (offset < bytes.length) offset += writeSync(fd, bytes, offset, bytes.length - offset); fsyncSync(fd); assertFdOwned(files.history, fd, 'HISTORY.ndjson'); } finally { closeSync(fd); }
+function appendEvent(files, bytes, fd, committedLength) {
+  const before = assertRetainedPath(files.history, fd, 'HISTORY.ndjson', { expectedLinks: 1n });
+  if (before.size !== BigInt(committedLength)) throw new MemoryError('HISTORY.ndjson committed length changed', 3);
+  if (committedLength + bytes.length > MAX_JOURNAL_BYTES) throw new MemoryError('HISTORY.ndjson would exceed the total size limit', 3);
+  testBarrier('journal-append-before-write', { history: files.history, committedLength });
+  const prewrite = assertRetainedPath(files.history, fd, 'HISTORY.ndjson', { expectedLinks: 1n });
+  if (prewrite.size !== BigInt(committedLength)) throw new MemoryError('HISTORY.ndjson committed length changed', 3);
+  let offset = 0;
+  try {
+    while (offset < bytes.length) {
+      const count = writeSync(fd, bytes, offset, bytes.length - offset, committedLength + offset);
+      if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - offset) {
+        throw new MemoryError('HISTORY.ndjson returned an invalid write length', 3);
+      }
+      offset += count;
+    }
+    fsyncSync(fd);
+    const after = assertRetainedPath(files.history, fd, 'HISTORY.ndjson', { expectedLinks: 1n });
+    if (after.size !== BigInt(committedLength + bytes.length)) throw new MemoryError('HISTORY.ndjson committed length changed', 3);
+  } catch (error) {
+    if (offset > 0 && pathOwnsRetained(files.history, fd, { expectedLinks: 1n })) {
+      try { ftruncateSync(fd, committedLength); fsyncSync(fd); } catch {}
+    }
+    throw error instanceof MemoryError ? error : new MemoryError('unable to append HISTORY.ndjson', 3);
+  }
 }
 
 export function appendV2(root, draft) {
-  if (arguments.length > 2) throw new MemoryError('appendV2 does not accept caller options');
+  if (arguments.length > 2) throw new MemoryError('appendV2 does not accept caller options', 3);
+  assertMutationAllowed(root);
+  const preflight = validateDraftShape(draft);
+  assertMutationAllowed(root);
   openStore(root, { mode: 'write' });
   const release = acquireLock(root);
+  let journalFd;
   try {
-    let store = readV2Journal(root);
-    if (store.trailingBytes) { truncateTail(root, store.files, store.committedBytes); store = readV2Journal(root); }
-    if (store.projection !== 'current') atomicProjection(root, store.state);
+    testBarrier('journal-append-after-lock', { lock: lockPath(root) });
+    assertMutationAllowed(root);
+    const files = storePaths(root);
+    try { journalFd = openSync(files.history, 'r+'); } catch { throw new MemoryError('HISTORY.ndjson is unavailable', 3); }
+    const expected = assertFdOwned(files.history, journalFd, 'HISTORY.ndjson');
+    const store = readV2Journal(root);
+    const afterRead = assertRetainedPath(files.history, journalFd, 'HISTORY.ndjson', { expectedLinks: 1n });
+    if (afterRead.dev !== expected.dev || afterRead.ino !== expected.ino
+      || afterRead.size !== BigInt(store.committedBytes + store.trailingBytes)) {
+      throw new MemoryError('HISTORY.ndjson identity or committed length changed', 3);
+    }
     const recordedAt = nowIso(); const workspaceAtRecord = workspace(root, recordedAt);
-    const valid = validateDraftForPersistence(draft, store.state, observeCompletionFreshness(root, store.state, recordedAt, workspaceAtRecord)); const last = store.events.at(-1);
+    const valid = validateDraftForPersistence(preflight, store.state, observeCompletionFreshness(root, store.state, recordedAt, workspaceAtRecord)); const last = store.events.at(-1);
     const event = buildEnvelope(valid, { epochId: last.epochId, sequence: last.sequence + 1, recordedAt, workspaceAtRecord, previousEventHash: last.eventHash });
     if (store.events.some((known) => known.eventId === event.eventId)) throw new MemoryError('append would duplicate an eventId', 3);
-    const state = foldV2([...store.events, event]); appendEvent(root, store.files, event);
-    try { atomicProjection(root, state); } catch { throw new MemoryError(`event committed as sequence ${event.sequence}; CURRENT projection pending repair`, 3); }
+    const state = foldV2([...store.events, event]);
+    const bytes = eventBytes(event);
+    projectionBytes(state);
+    if (store.trailingBytes) {
+      assertMutationAllowed(root);
+      const beforeTruncate = assertRetainedPath(files.history, journalFd, 'HISTORY.ndjson', { expectedLinks: 1n });
+      if (beforeTruncate.size !== BigInt(store.committedBytes + store.trailingBytes)) throw new MemoryError('HISTORY.ndjson committed length changed', 3);
+      ftruncateSync(journalFd, store.committedBytes);
+      fsyncSync(journalFd);
+      const afterTruncate = assertRetainedPath(files.history, journalFd, 'HISTORY.ndjson', { expectedLinks: 1n });
+      if (afterTruncate.size !== BigInt(store.committedBytes)) throw new MemoryError('HISTORY.ndjson tail truncation failed', 3);
+    }
+    assertMutationAllowed(root); appendEvent(files, bytes, journalFd, store.committedBytes);
+    try { assertMutationAllowed(root); atomicProjection(root, state); } catch { throw new MemoryError(`event committed as sequence ${event.sequence}; CURRENT projection pending repair`, 3); }
     return { version: 2, epochId: event.epochId, sequence: event.sequence, eventId: event.eventId, eventHash: event.eventHash, projection: 'current' };
-  } finally { release(); }
+  } finally {
+    let failure;
+    if (journalFd !== undefined) try { closeSync(journalFd); } catch { failure = new MemoryError('HISTORY.ndjson descriptor could not be closed safely', 3); }
+    try { release(); } catch (error) { failure ??= error; }
+    if (failure) throw failure;
+  }
 }
 
 export function validateV2Append(root, draft) {
+  if (arguments.length > 2) throw new MemoryError('validateV2Append options are invalid', 3);
   const store = openStore(root, { mode: 'read' });
   if (store.version !== 2) throw new MemoryError('record requires a v2 store', 3);
   const recordedAt = nowIso(); const workspaceNow = workspace(root, recordedAt);
@@ -285,11 +605,15 @@ export function validateV2Append(root, draft) {
   return { prospectiveSequence: store.events.length + 1 };
 }
 
-export function rebuildProjection(root, { clock = () => new Date() } = {}) {
+export function rebuildProjection(root) {
+  if (arguments.length > 1) throw new MemoryError('rebuildProjection does not accept caller options', 3);
+  assertMutationAllowed(root);
   openStore(root, { mode: 'write' });
-  const release = acquireLock(root, clock);
+  const release = acquireLock(root);
   try {
+    assertMutationAllowed(root);
     const store = readV2Journal(root);
+    assertMutationAllowed(root);
     atomicProjection(root, store.state);
     return store.state;
   } finally { release(); }

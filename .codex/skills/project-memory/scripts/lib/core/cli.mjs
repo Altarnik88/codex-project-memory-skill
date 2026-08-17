@@ -4,13 +4,20 @@ import path from 'node:path';
 
 import { MemoryError, createDraftTemplate, validateDraftShape } from './domain-v2.mjs';
 import { appendV2, initializeV2, validateV2Append } from './journal-v2.mjs';
-import { detectStoreVersion, readV2Journal } from './store.mjs';
+import { renderLegacyInspectV1 } from './legacy-v1.mjs';
+import { assertMutationAllowed, detectStoreVersion, readV2Journal } from './store.mjs';
 import { handleMigrationCommand } from '../migration/index.mjs';
 import { handleGraphifyCommand } from '../graphify/index.mjs';
 import { handleInspectCommand } from '../continuity/index.mjs';
 
 const VERSION = '2.0.0';
+const USAGE = 'usage: project-memory.mjs <init|event|record|inspect|validate|history|doctor|migrate|graphify>';
 export const MAX_INPUT_BYTES = 64 * 1024;
+const MAIN_IO_KEYS = new Set([
+  'stdin', 'stdout', 'stderr', 'clock', 'git',
+  'migrationCommandHandler', 'continuityCommandHandler', 'graphifyCommandHandler',
+]);
+const MAIN_FUNCTION_VALUE_KEYS = new Set(['clock', 'git']);
 
 export function readStdinBounded(fd = 0) {
   const chunks = [];
@@ -26,28 +33,121 @@ export function readStdinBounded(fd = 0) {
   return Buffer.concat(chunks, total).toString('utf8');
 }
 
-function write(io, channel, value) { io[channel].write(value.endsWith('\n') ? value : `${value}\n`); }
+function inspectMainIo(io) {
+  if (io === null || typeof io !== 'object' || Array.isArray(io)) {
+    return { inspectable: false, error: new MemoryError('main options are invalid', 3) };
+  }
+  let prototype;
+  let keys;
+  try {
+    prototype = Reflect.getPrototypeOf(io);
+    keys = Reflect.ownKeys(io);
+  } catch {
+    return { inspectable: false, error: new MemoryError('main options are invalid', 3) };
+  }
+  const invalidKeys = (prototype !== Object.prototype && prototype !== null)
+    || keys.some((key) => typeof key !== 'string' || !MAIN_IO_KEYS.has(key));
+  const descriptors = new Map();
+  let invalidValues = false;
+  try {
+    for (const key of keys) {
+      if (typeof key !== 'string' || !MAIN_IO_KEYS.has(key)) continue;
+      const descriptor = Reflect.getOwnPropertyDescriptor(io, key);
+      if (!descriptor) return { inspectable: false, error: new MemoryError('main options are invalid', 3) };
+      descriptors.set(key, descriptor);
+      if (MAIN_FUNCTION_VALUE_KEYS.has(key) && Object.hasOwn(descriptor, 'value')
+        && descriptor.value !== undefined && typeof descriptor.value !== 'function') {
+        invalidValues = true;
+      }
+    }
+  } catch {
+    return { inspectable: false, error: new MemoryError('main options are invalid', 3) };
+  }
+  return {
+    inspectable: true,
+    descriptors,
+    error: invalidKeys || invalidValues ? new MemoryError('main options are invalid', 3) : null,
+  };
+}
+
+function createIoResolver(io, descriptors = new Map()) {
+  const resolved = new Map();
+  return (property, fallback) => {
+    if (!resolved.has(property)) {
+      const descriptor = descriptors.get(property);
+      const value = descriptor && Object.hasOwn(descriptor, 'value')
+        ? descriptor.value
+        : descriptor?.get?.call(io);
+      if (MAIN_FUNCTION_VALUE_KEYS.has(property)
+        && value !== undefined && typeof value !== 'function') {
+        throw new MemoryError('main options are invalid', 3);
+      }
+      resolved.set(property, value ?? fallback());
+    }
+    return resolved.get(property);
+  };
+}
+
+function write(resolveIo, channel, value) {
+  const stream = resolveIo(channel, () => process[channel]);
+  stream.write(value.endsWith('\n') ? value : `${value}\n`);
+}
 function readJsonFile(file, label) { if (!file) throw new MemoryError(`${label} requires --file`); if (statSync(file).size > MAX_INPUT_BYTES) throw new MemoryError(`${label} exceeds the size limit`); try { return JSON.parse(readFileSync(file, 'utf8')); } catch { throw new MemoryError(`${label} is not valid JSON`); } }
 function parseJsonInput(raw, label) { if (Buffer.byteLength(raw ?? '', 'utf8') > MAX_INPUT_BYTES) throw new MemoryError(`${label} exceeds the size limit`); try { return JSON.parse(raw); } catch { throw new MemoryError(`${label} is not valid JSON`); } }
+function requireCliToken(value) {
+  if (typeof value !== 'string' || !value.trim() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)) {
+    throw new MemoryError('command values must be nonempty text');
+  }
+  return value;
+}
 
 function parse(argv) {
-  const options = { positionals: [], root: process.cwd(), rootExplicit: false, file: null, stdin: false, dryRun: false, json: false, tail: 10, subject: null, handoff: null, schema: null, to: null, seen: new Set() };
+  const delimiterCount = argv.filter((value) => value === '--').length;
+  if (delimiterCount > 1) throw new MemoryError('query delimiter may be specified only once');
+  const delimiterIndex = argv.indexOf('--');
+  const coreArgs = delimiterIndex === -1 ? argv : argv.slice(0, delimiterIndex);
+  const passthrough = delimiterIndex === -1 ? [] : argv.slice(delimiterIndex + 1).map(requireCliToken);
+  const options = {
+    positionals: [], root: process.cwd(), rootExplicit: false, file: null, stdin: false,
+    dryRun: false, json: false, tail: 10, subject: null, handoff: null, schema: null, to: null,
+    migrationAction: 'start', graph: null, timeoutMs: 10000,
+    delimiter: delimiterIndex !== -1, passthrough,
+    seen: new Set(),
+  };
   const mark = (flag) => { if (options.seen.has(flag)) throw new MemoryError(`${flag} may be specified only once`); options.seen.add(flag); };
-  const args = [...argv];
+  const args = [...coreArgs];
+  const takeValue = (message) => {
+    if (!args.length) throw new MemoryError(message);
+    return requireCliToken(args.shift());
+  };
   while (args.length) {
     const value = args.shift();
-    if (value === '--root') { mark(value); if (!args.length) throw new MemoryError('--root requires a path'); options.root = path.resolve(args.shift()); options.rootExplicit = true; }
-    else if (value === '--file') { mark(value); if (options.stdin || !args.length) throw new MemoryError('exactly one input source is allowed'); options.file = path.resolve(args.shift()); }
+    if (value === '--root') { mark(value); options.root = path.resolve(takeValue('--root requires a path')); options.rootExplicit = true; }
+    else if (value === '--file') { mark(value); if (options.stdin) throw new MemoryError('exactly one input source is allowed'); options.file = path.resolve(takeValue('exactly one input source is allowed')); }
     else if (value === '--stdin') { mark(value); if (options.file) throw new MemoryError('exactly one input source is allowed'); options.stdin = true; }
     else if (value === '--dry-run') { mark(value); options.dryRun = true; }
     else if (value === '--json') { mark(value); options.json = true; }
-    else if (value === '--tail') { mark(value); if (!args.length) throw new MemoryError('--tail requires a value'); options.tail = Number(args.shift()); if (!Number.isInteger(options.tail) || options.tail < 1 || options.tail > 100) throw new MemoryError('--tail must be 1..100'); }
-    else if (value === '--subject') { mark(value); if (!args.length) throw new MemoryError('--subject requires an ID'); options.subject = args.shift(); }
-    else if (value === '--handoff') { mark(value); if (!args.length) throw new MemoryError('--handoff requires an ID'); options.handoff = args.shift(); }
-    else if (value === '--schema') { mark(value); if (!args.length) throw new MemoryError('--schema requires a value'); options.schema = Number(args.shift()); }
-    else if (value === '--to') { mark(value); if (!args.length) throw new MemoryError('--to requires a value'); options.to = Number(args.shift()); }
+    else if (value === '--tail') { mark(value); options.tail = Number(takeValue('--tail requires a value')); if (!Number.isInteger(options.tail) || options.tail < 1 || options.tail > 100) throw new MemoryError('--tail must be 1..100'); }
+    else if (value === '--subject') { mark(value); options.subject = takeValue('--subject requires an ID'); }
+    else if (value === '--handoff') { mark(value); options.handoff = takeValue('--handoff requires an ID'); }
+    else if (value === '--schema') { mark(value); options.schema = Number(takeValue('--schema requires a value')); }
+    else if (value === '--to') { mark(value); options.to = Number(takeValue('--to requires a value')); }
+    else if (value === '--resume') { mark(value); options.migrationAction = 'resume'; }
+    else if (value === '--rollback') { mark(value); options.migrationAction = 'rollback'; }
+    else if (value === '--graph') {
+      mark(value);
+      options.graph = takeValue('--graph requires a path');
+    }
+    else if (value === '--timeout-ms') {
+      mark(value);
+      options.timeoutMs = Number(takeValue('--timeout-ms requires a value'));
+      if (!Number.isInteger(options.timeoutMs) || options.timeoutMs < 1000 || options.timeoutMs > 30000) throw new MemoryError('--timeout-ms must be 1000..30000');
+    }
     else if (value.startsWith('-') && value !== '--version') throw new MemoryError('unknown argument');
-    else options.positionals.push(value);
+    else options.positionals.push(requireCliToken(value));
+  }
+  if (options.subject !== null && options.handoff !== null) {
+    throw new MemoryError('inspect subject and handoff selections are mutually exclusive');
   }
   return options;
 }
@@ -66,57 +166,203 @@ function resolveRoot(candidate, explicit) {
   return root;
 }
 
-function commandContext(io, root, options) { return { ...io, root, options }; }
+function commandContext(resolveIo, root, options, operation) {
+  const context = { root, options };
+  const dependencies = {
+    stdin: () => undefined,
+    stdout: () => process.stdout,
+    stderr: () => process.stderr,
+    clock: () => () => new Date(),
+    git: () => undefined,
+  };
+  for (const [property, fallback] of Object.entries(dependencies)) {
+    let resolved = false; let value;
+    Object.defineProperty(context, property, {
+      enumerable: true,
+      configurable: false,
+      get() {
+        if (!resolved) {
+          value = resolveIo(property, fallback);
+          resolved = true;
+        }
+        return value;
+      },
+    });
+  }
+  if (operation !== undefined) context.operation = operation;
+  return context;
+}
+
+function commandHandler(resolveIo, property, fallback) {
+  return resolveIo(property, () => fallback);
+}
+
+async function dispatchCommandHandler(resolveIo, property, fallback, context, args) {
+  const handler = commandHandler(resolveIo, property, fallback);
+  const buffered = [];
+  const handlerContext = {};
+  const descriptors = Object.getOwnPropertyDescriptors(context);
+  for (const channel of ['stdout', 'stderr']) {
+    const stream = { write: (...writeArgs) => { buffered.push({ channel, writeArgs }); return true; } };
+    descriptors[channel] = { enumerable: true, configurable: false, get: () => stream };
+  }
+  Object.defineProperties(handlerContext, descriptors);
+  let result;
+  try { result = await handler(handlerContext, args); } catch { throw new Error('downstream command handler failed'); }
+  if (!Number.isInteger(result) || result < 0 || result > 255) throw new Error('downstream command handler returned an invalid exit code');
+  for (const entry of buffered) context[entry.channel].write(...entry.writeArgs);
+  return result;
+}
+
+function scanInvocation(argv) {
+  const valueFlags = new Set(['--root', '--file', '--tail', '--subject', '--handoff', '--schema', '--to', '--graph', '--timeout-ms']);
+  const flags = new Set();
+  let command; let rootValue; let delimiter = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const value = argv[index];
+    if (value === '--') { delimiter = true; break; }
+    if (valueFlags.has(value)) {
+      flags.add(value);
+      if (value === '--root') rootValue = argv[index + 1];
+      index += 1;
+      continue;
+    }
+    if (value.startsWith('-')) { flags.add(value); continue; }
+    if (!command) command = value;
+  }
+  return { command, delimiter, flags, rootValue };
+}
 
 export function isV2Invocation(argv) {
-  if (argv.includes('--version')) return true;
-  const command = argv.find((value, index) => !value.startsWith('-') && argv[index - 1] !== '--root' && argv[index - 1] !== '--file' && argv[index - 1] !== '--tail' && argv[index - 1] !== '--subject' && argv[index - 1] !== '--handoff' && argv[index - 1] !== '--schema' && argv[index - 1] !== '--to');
+  if (argv.length === 0) return true;
+  const routing = scanInvocation(argv);
+  const { command } = routing;
+  if (routing.flags.has('--version')) return true;
+  if (routing.flags.has('--resume') || routing.flags.has('--rollback')) return true;
+  if (routing.flags.has('--graph') || routing.flags.has('--timeout-ms') || routing.delimiter) return true;
   if (['event', 'record', 'migrate', 'graphify'].includes(command)) return true;
-  if (command === 'init' && argv.includes('--schema')) return true;
-  if (!['inspect', 'validate', 'history', 'doctor', 'checkpoint'].includes(command)) return false;
+  if (command === 'init' && routing.flags.has('--schema')) return true;
+  if (command === 'inspect' && ['--json', '--subject', '--handoff'].some((flag) => routing.flags.has(flag))) return true;
+  if (command === 'history' && ['--json', '--subject', '--handoff'].some((flag) => routing.flags.has(flag))) return true;
+  if (!['init', 'inspect', 'validate', 'history', 'doctor', 'checkpoint'].includes(command)) return false;
   try {
-    const index = argv.indexOf('--root'); const candidate = index === -1 ? process.cwd() : path.resolve(argv[index + 1]); const root = resolveRoot(candidate, index !== -1);
-    return detectStoreVersion(root) === 2;
-  } catch { return false; }
+    const explicit = routing.flags.has('--root');
+    const candidate = explicit ? path.resolve(routing.rootValue) : process.cwd();
+    const root = resolveRoot(candidate, explicit);
+    const version = detectStoreVersion(root);
+    return command === 'init' ? version === 'interrupted-migration' : [2, 'interrupted-migration'].includes(version);
+  } catch {
+    return true;
+  }
 }
 
 export async function main(argv, io = {}) {
-  const channels = { stdin: io.stdin, stdout: io.stdout ?? process.stdout, stderr: io.stderr ?? process.stderr, clock: io.clock ?? (() => new Date()), git: io.git, graphifyRunner: io.graphifyRunner };
+  if (arguments.length > 2) return 3;
+  const inspectedIo = inspectMainIo(io);
+  if (!inspectedIo.inspectable) return 3;
+  const resolveIo = createIoResolver(io, inspectedIo.descriptors);
   try {
+    if (inspectedIo.error) throw inspectedIo.error;
+    if (argv.length === 0) throw new MemoryError(USAGE);
     const options = parse(argv); const [command, subcommand, ...rest] = options.positionals;
-    if (command === '--version' && options.positionals.length === 1) { assertAllowedFlags(options, []); write(channels, 'stdout', `project-memory ${VERSION}`); return 0; }
-    if (command === 'event' && subcommand === 'template' && rest.length === 1) { assertAllowedFlags(options, []); write(channels, 'stdout', JSON.stringify(createDraftTemplate(rest[0]))); return 0; }
-    if (command === 'event' && subcommand === 'lint' && rest.length === 0) { assertAllowedFlags(options, ['--file']); if (!options.file) throw new MemoryError('event lint requires --file'); validateDraftShape(readJsonFile(options.file, 'event draft')); write(channels, 'stdout', 'event lint: ok'); return 0; }
+    if (options.delimiter && (command !== 'graphify' || subcommand !== 'query')) throw new MemoryError('query delimiter is only valid for graphify query');
+    if (command === '--version' && options.positionals.length === 1) { assertAllowedFlags(options, []); write(resolveIo, 'stdout', `project-memory ${VERSION}`); return 0; }
+    if (command === 'event' && subcommand === 'template' && rest.length === 1) { assertAllowedFlags(options, []); write(resolveIo, 'stdout', JSON.stringify(createDraftTemplate(rest[0]))); return 0; }
+    if (command === 'event' && subcommand === 'lint' && rest.length === 0) { assertAllowedFlags(options, ['--file']); if (!options.file) throw new MemoryError('event lint requires --file'); validateDraftShape(readJsonFile(options.file, 'event draft')); write(resolveIo, 'stdout', 'event lint: ok'); return 0; }
     const root = resolveRoot(options.root, options.rootExplicit);
+    const routedStoreVersion = ['init', 'inspect', 'validate', 'history', 'doctor', 'checkpoint'].includes(command)
+      ? detectStoreVersion(root)
+      : null;
     if (command === 'init') {
       assertAllowedFlags(options, ['--root', '--schema', '--file']);
+      assertMutationAllowed(root);
       if (subcommand || options.schema !== 2 || !options.file) throw new MemoryError('v2 init requires --schema 2 --file');
-      const receipt = initializeV2(root, readJsonFile(options.file, 'v2 init input'), { clock: channels.clock }); write(channels, 'stdout', `project memory v2 initialized: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`); return 0;
+      const clock = resolveIo('clock', () => () => new Date());
+      const receipt = initializeV2(root, readJsonFile(options.file, 'v2 init input'), { clock }); write(resolveIo, 'stdout', `project memory v2 initialized: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`); return 0;
     }
     if (command === 'record') {
       assertAllowedFlags(options, ['--root', '--file', '--stdin', '--dry-run']);
+      assertMutationAllowed(root);
       if (subcommand || Boolean(options.file) === Boolean(options.stdin)) throw new MemoryError('record requires exactly one of --file or --stdin');
-      const draft = options.file ? readJsonFile(options.file, 'event draft') : parseJsonInput(channels.stdin ?? readStdinBounded(), 'event draft');
-      if (options.dryRun) { const validation = validateV2Append(root, draft); write(channels, 'stdout', `record dry-run: ok prospective-sequence=${validation.prospectiveSequence}`); return 0; }
-      const receipt = appendV2(root, draft); write(channels, 'stdout', `event recorded: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`); return 0;
+      const draft = options.file
+        ? readJsonFile(options.file, 'event draft')
+        : parseJsonInput(resolveIo('stdin', () => readStdinBounded()), 'event draft');
+      if (options.dryRun) { const validation = validateV2Append(root, draft); write(resolveIo, 'stdout', `record dry-run: ok prospective-sequence=${validation.prospectiveSequence}`); return 0; }
+      const receipt = appendV2(root, draft); write(resolveIo, 'stdout', `event recorded: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`); return 0;
     }
-    if (command === 'validate' && !subcommand) { assertAllowedFlags(options, ['--root']); const store = readV2Journal(root); write(channels, 'stdout', `project memory v2 valid: ${store.events.length} event(s), projection=${store.projection}, journal-tail=${store.trailingBytes ? 'partial' : 'clean'}`); return 0; }
-    if (command === 'doctor' && !subcommand) { assertAllowedFlags(options, ['--root']); const store = readV2Journal(root); write(channels, 'stdout', `repository=ok store=v2 journal=valid projection=${store.projection} journal-tail=${store.trailingBytes ? 'partial' : 'clean'}`); return 0; }
+    if (command === 'validate' && !subcommand) {
+      assertAllowedFlags(options, ['--root']);
+      if (routedStoreVersion === 'interrupted-migration') {
+        return await dispatchCommandHandler(resolveIo, 'migrationCommandHandler', handleMigrationCommand, commandContext(resolveIo, root, options, 'validate-marker'), []);
+      }
+      const store = readV2Journal(root);
+      if (store.events.some((event) => event.eventType === 'migration.v1_imported')) {
+        return await dispatchCommandHandler(resolveIo, 'migrationCommandHandler', handleMigrationCommand, commandContext(resolveIo, root, options, 'validate-v1-archive'), []);
+      }
+      write(resolveIo, 'stdout', `project memory v2 valid: ${store.events.length} event(s), projection=${store.projection}, journal-tail=${store.trailingBytes ? 'partial' : 'clean'}`); return 0;
+    }
+    if (command === 'doctor' && !subcommand) {
+      assertAllowedFlags(options, ['--root']);
+      if (routedStoreVersion === 'interrupted-migration') {
+        return await dispatchCommandHandler(resolveIo, 'migrationCommandHandler', handleMigrationCommand, commandContext(resolveIo, root, options, 'doctor-marker'), []);
+      }
+      const store = readV2Journal(root); write(resolveIo, 'stdout', `repository=ok store=v2 journal=valid projection=${store.projection} journal-tail=${store.trailingBytes ? 'partial' : 'clean'}`); return 0;
+    }
     if (command === 'history') {
       assertAllowedFlags(options, ['--root', '--tail', '--subject', '--json']);
       if (subcommand) throw new MemoryError('invalid history arguments');
+      if (routedStoreVersion === 'interrupted-migration') throw new MemoryError('project memory migration is interrupted', 3);
+      if (routedStoreVersion === 1) throw new MemoryError('v1 history does not support structured selection');
+      if (options.subject) {
+        return await dispatchCommandHandler(resolveIo, 'continuityCommandHandler', handleInspectCommand, commandContext(resolveIo, root, options, 'history'), []);
+      }
       let events = readV2Journal(root).events;
-      if (options.subject) events = events.filter((event) => event.subject.id === options.subject || event.goalId === options.subject || event.taskId === options.subject);
       events = events.slice(-options.tail);
-      if (options.json) write(channels, 'stdout', JSON.stringify({ schemaVersion: 2, events })); else for (const event of events) write(channels, 'stdout', `#${event.sequence} ${event.eventType} ${event.subject.type}:${event.subject.id} ${event.eventHash.slice(0, 12)}`);
+      if (options.json) write(resolveIo, 'stdout', JSON.stringify({ schemaVersion: 2, events })); else for (const event of events) write(resolveIo, 'stdout', `#${event.sequence} ${event.eventType} ${event.subject.type}:${event.subject.id} ${event.eventHash.slice(0, 12)}`);
       return 0;
     }
-    if (command === 'checkpoint') { assertAllowedFlags(options, ['--root']); throw new MemoryError('v2 is event-based; use `record`'); }
-    if (command === 'inspect') return await handleInspectCommand(commandContext(channels, root, options), [subcommand, ...rest].filter(Boolean));
-    if (command === 'migrate') return await handleMigrationCommand(commandContext(channels, root, options), [subcommand, ...rest].filter(Boolean));
-    if (command === 'graphify') return await handleGraphifyCommand(commandContext(channels, root, options), [subcommand, ...rest].filter(Boolean));
-    throw new MemoryError('usage: project-memory.mjs <init|event|record|inspect|validate|history|doctor|migrate|graphify>');
+    if (command === 'checkpoint') {
+      if (routedStoreVersion === 'interrupted-migration') assertMutationAllowed(root);
+      assertAllowedFlags(options, ['--root']);
+      assertMutationAllowed(root);
+      throw new MemoryError('v2 is event-based; use `record`');
+    }
+    if (command === 'inspect') {
+      assertAllowedFlags(options, ['--root', '--json', '--subject', '--handoff']);
+      if (routedStoreVersion === 'interrupted-migration') throw new MemoryError('project memory migration is interrupted', 3);
+      if (routedStoreVersion === 1) {
+        if (subcommand || rest.length || !options.json || options.subject || options.handoff) throw new MemoryError('v1 structured inspect supports only --json');
+        const clock = resolveIo('clock', () => () => new Date());
+        const git = resolveIo('git', () => undefined);
+        write(resolveIo, 'stdout', JSON.stringify(renderLegacyInspectV1(root, { clock, git })));
+        return 0;
+      }
+      return await dispatchCommandHandler(resolveIo, 'continuityCommandHandler', handleInspectCommand, commandContext(resolveIo, root, options), [subcommand, ...rest].filter(Boolean));
+    }
+    if (command === 'migrate') {
+      assertAllowedFlags(options, ['--root', '--to', '--dry-run', '--resume', '--rollback']);
+      if (subcommand || rest.length || options.to !== 2) throw new MemoryError('migrate requires --to 2');
+      const resume = options.seen.has('--resume'); const rollback = options.seen.has('--rollback');
+      if ((resume && rollback) || (options.dryRun && (resume || rollback))) throw new MemoryError('migration actions are mutually exclusive');
+      if (options.migrationAction === 'start') assertMutationAllowed(root);
+      return await dispatchCommandHandler(resolveIo, 'migrationCommandHandler', handleMigrationCommand, commandContext(resolveIo, root, options, 'migrate'), []);
+    }
+    if (command === 'graphify') {
+      if (subcommand === 'observe') {
+        assertAllowedFlags(options, ['--root', '--graph', '--json']);
+        if (rest.length || options.delimiter) throw new MemoryError('invalid graphify observe arguments');
+      } else if (subcommand === 'query') {
+        assertAllowedFlags(options, ['--root', '--graph', '--timeout-ms']);
+        if (rest.length || !options.delimiter || !options.passthrough.length) throw new MemoryError('graphify query requires one non-empty -- command delimiter');
+      } else {
+        throw new MemoryError('invalid graphify command');
+      }
+      return await dispatchCommandHandler(resolveIo, 'graphifyCommandHandler', handleGraphifyCommand, commandContext(resolveIo, root, options), [subcommand]);
+    }
+    throw new MemoryError(USAGE);
   } catch (error) {
-    const known = error instanceof MemoryError; write(channels, 'stderr', `project-memory: ERROR: ${known ? error.message : 'unexpected helper failure'}`); return known ? error.exitCode : 3;
+    const known = error instanceof MemoryError;
+    try { write(resolveIo, 'stderr', `project-memory: ERROR: ${known ? error.message : 'unexpected helper failure'}`); } catch { /* invalid output dependencies fail closed */ }
+    return known ? error.exitCode : 3;
   }
 }

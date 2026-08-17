@@ -9,11 +9,14 @@ export const ZERO_HASH = '0'.repeat(64);
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const ID = /^[a-z][a-z0-9_]*-[a-z0-9][a-z0-9-]{1,72}$/;
 const HASH = /^[a-f0-9]{64}$/;
+const GIT_OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const PREDICATE = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_-]*)+$/;
 const MIGRATION_MODE = Symbol('migrationMode');
 const MIGRATION_PROGRESS = Symbol('migrationProgress');
 const EVENT_IDS = Symbol('eventIds');
 const EVENT_META = Symbol('eventMeta');
+const CLAIM_ASSERTORS = Symbol('claimAssertors');
+const VALIDATED_DRAFT_SNAPSHOTS = new WeakSet();
 
 export class MemoryError extends Error {
   constructor(message, exitCode = 2) {
@@ -21,6 +24,30 @@ export class MemoryError extends Error {
     this.name = 'MemoryError';
     this.exitCode = exitCode;
   }
+}
+
+function snapshotCallerValue(value, label, exitCode = 2) {
+  try {
+    return structuredClone(value);
+  } catch {
+    throw new MemoryError(`${label} could not be snapshotted`, exitCode);
+  }
+}
+
+function assertAcyclicSnapshot(value, label, ancestors = new Set(), visited = new Set()) {
+  if (!value || typeof value !== 'object' || visited.has(value)) return;
+  if (ancestors.has(value)) throw new MemoryError(`${label} contains a cyclic value`);
+  ancestors.add(value);
+  for (const child of Object.values(value)) assertAcyclicSnapshot(child, label, ancestors, visited);
+  ancestors.delete(value);
+  visited.add(value);
+}
+
+function freezeSnapshot(value, visited = new WeakSet()) {
+  if (!value || typeof value !== 'object' || visited.has(value)) return value;
+  visited.add(value);
+  for (const child of Object.values(value)) freezeSnapshot(child, visited);
+  return Object.freeze(value);
 }
 
 export const EVENT_TYPES = Object.freeze([
@@ -51,21 +78,55 @@ const FEEDBACK_PAIRS = new Map([
   ['dissatisfied', new Set(['keep_pending', 'reject'])],
   ['rejected', new Set(['reject'])],
 ]);
+const EVIDENCE_POLICY_RULES = Object.freeze({
+  immutable_until_superseded: Object.freeze({ requiresSources: false }),
+  source_digest: Object.freeze({ requiresSources: true }),
+  max_age: Object.freeze({ requiresSources: false }),
+  not_applicable: Object.freeze({ requiresSources: false }),
+});
+const MUTABLE_EVIDENCE_KINDS = new Set(['browser_render', 'url']);
+const AUTHORITY_VERIFIER_KINDS = Object.freeze({
+  user: new Set(['user']), repository: new Set(['tool']), tool: new Set(['tool']),
+  coordinator: new Set(['coordinator']), subagent: new Set(['subagent']), migration: new Set(['migration']),
+});
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
+function unicodeCodePointLength(value) {
+  let length = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xDC00 && next <= 0xDFFF)) return null;
+      index += 1;
+    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      return null;
+    }
+    length += 1;
+  }
+  return length;
+}
+
 export function canonicalV2(value) {
   if (value === null) return 'null';
-  if (typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'boolean') return JSON.stringify(value);
+  if (typeof value === 'string') { string(value, 'JCS string'); return JSON.stringify(value); }
   if (typeof value === 'number') {
     if (!Number.isSafeInteger(value)) throw new MemoryError('v2 canonical JSON permits safe integers only');
     return JSON.stringify(Object.is(value, -0) ? 0 : value);
   }
-  if (Array.isArray(value)) return `[${value.map(canonicalV2).join(',')}]`;
+  if (Array.isArray(value)) {
+    if (value.length > MAX_ITEMS) throw new MemoryError('JCS array exceeds the item limit');
+    return `[${value.map(canonicalV2).join(',')}]`;
+  }
   if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
-    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalV2(value[key])}`).join(',')}}`;
+    const keys = Object.keys(value);
+    if (keys.length > MAX_ITEMS) throw new MemoryError('JCS object exceeds the property limit');
+    for (const key of keys) string(key, 'JCS object key');
+    return `{${keys.sort().map((key) => `${JSON.stringify(key)}:${canonicalV2(value[key])}`).join(',')}}`;
   }
   throw new MemoryError('value is not JCS-compatible JSON');
 }
@@ -84,7 +145,10 @@ function exact(value, allowed, required, label) {
 }
 
 function string(value, label, { max = MAX_STRING, pattern } = {}) {
-  if (typeof value !== 'string' || value.length < 1 || value.length > max || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value) || (pattern && !pattern.test(value))) {
+  const length = typeof value === 'string' ? unicodeCodePointLength(value) : null;
+  if (length === null || length < 1 || length > max
+    || value !== value.trim() || value !== value.normalize('NFC')
+    || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value) || (pattern && !pattern.test(value))) {
     throw new MemoryError(`${label} must be a bounded single-line string`);
   }
 }
@@ -115,7 +179,8 @@ function enumValue(value, values, label) {
 function repoPath(value, label) {
   string(value, label, { max: 500 });
   const normalized = value.replaceAll('\\', '/');
-  if (value !== normalized || normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized) || normalized.split('/').some((part) => !part || part === '..')) {
+  if (value !== normalized || normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)
+    || normalized.split('/').some((part) => !part || part === '.' || part === '..')) {
     throw new MemoryError(`${label} must be a canonical repository-relative path`);
   }
 }
@@ -198,7 +263,7 @@ function sourceRef(value, label) {
 
 function workspace(value, label) {
   exact(value, ['head', 'branch', 'dirty', 'statusFingerprint', 'fingerprintPartial', 'capturedAt'], ['head', 'branch', 'dirty', 'statusFingerprint', 'fingerprintPartial', 'capturedAt'], label);
-  if (!(value.head === 'unavailable' || /^[a-f0-9]{40,64}$/.test(value.head))) throw new MemoryError(`${label}.head is invalid`);
+  if (!(value.head === 'unavailable' || GIT_OBJECT_ID.test(value.head))) throw new MemoryError(`${label}.head is invalid`);
   string(value.branch, `${label}.branch`, { max: 250 });
   if (typeof value.dirty !== 'boolean' || typeof value.fingerprintPartial !== 'boolean') throw new MemoryError(`${label} flags must be boolean`);
   if (!HASH.test(value.statusFingerprint)) throw new MemoryError(`${label}.statusFingerprint must be sha256`);
@@ -246,7 +311,7 @@ function taskDef(value, label) {
   exact(value, ['taskId', 'goalId', 'title', 'scope', 'pathOwnership', 'owner', 'dependencyIds', 'criterionIds', 'userFacing', 'requiredForGoal'], ['taskId', 'goalId', 'title', 'scope', 'pathOwnership', 'owner', 'dependencyIds', 'criterionIds', 'userFacing', 'requiredForGoal'], label);
   id(value.taskId, `${label}.taskId`); id(value.goalId, `${label}.goalId`); string(value.title, `${label}.title`); string(value.scope, `${label}.scope`);
   if (typeof value.userFacing !== 'boolean' || typeof value.requiredForGoal !== 'boolean') throw new MemoryError(`${label} flags must be boolean`);
-  array(value.pathOwnership, `${label}.pathOwnership`, repoPath); id(value.owner, `${label}.owner`); uniqueIds(value.dependencyIds, `${label}.dependencyIds`); uniqueIds(value.criterionIds, `${label}.criterionIds`, { min: value.userFacing || value.requiredForGoal ? 1 : 0 });
+  array(value.pathOwnership, `${label}.pathOwnership`, repoPath); if (new Set(value.pathOwnership).size !== value.pathOwnership.length) throw new MemoryError(`${label}.pathOwnership must be unique`); id(value.owner, `${label}.owner`); uniqueIds(value.dependencyIds, `${label}.dependencyIds`); uniqueIds(value.criterionIds, `${label}.criterionIds`, { min: value.userFacing || value.requiredForGoal ? 1 : 0 });
 }
 
 function attemptDef(value, label) {
@@ -284,7 +349,18 @@ function evidenceDef(value, label) {
   array(value.sourceRefs, `${label}.sourceRefs`, sourceRef);
   if (value.workspaceAtObservation !== undefined) workspace(value.workspaceAtObservation, `${label}.workspaceAtObservation`);
   enumValue(value.sensitivity, SENSITIVITIES, `${label}.sensitivity`);
-  if (['browser_render', 'url'].includes(value.kind) && value.policy.kind !== 'max_age') throw new MemoryError(`${label}.policy must be max_age for mutable evidence`);
+  evidencePolicyFacts(value, label);
+}
+
+export function evidencePolicyFacts(evidence, label = 'evidence') {
+  const rule = EVIDENCE_POLICY_RULES[evidence?.policy?.kind];
+  if (!rule) throw new MemoryError(`${label}.policy is invalid`);
+  if (MUTABLE_EVIDENCE_KINDS.has(evidence.kind) && evidence.policy.kind !== 'max_age') {
+    throw new MemoryError(`${label}.policy must be max_age for mutable evidence`);
+  }
+  const sourceBound = !rule.requiresSources || (Array.isArray(evidence.sourceRefs) && evidence.sourceRefs.length > 0);
+  const positive = evidence.outcome === 'passed';
+  return Object.freeze({ sourceBound, positive, authorizing: sourceBound && positive });
 }
 
 function failureDef(value, label) {
@@ -295,9 +371,10 @@ function failureDef(value, label) {
   if (value.subject.type === 'task' && value.attemptId === undefined) throw new MemoryError(`${label}.attemptId is required for task failure`);
   if (value.subject.type === 'task' && value.owner === undefined) throw new MemoryError(`${label}.owner is required for task failure`);
   if (value.subject.type === 'goal' && value.owner === undefined && value.responsibleBoundary === undefined) throw new MemoryError(`${label} requires owner or responsibleBoundary`);
+  if (value.subject.type === 'goal' && value.attemptId !== undefined) throw new MemoryError(`${label}.attemptId is forbidden for goal failure`);
   if (value.attemptId !== undefined) id(value.attemptId, `${label}.attemptId`); if (value.owner !== undefined) id(value.owner, `${label}.owner`); if (value.responsibleBoundary !== undefined) string(value.responsibleBoundary, `${label}.responsibleBoundary`);
   enumValue(value.terminal, FAILURE_TERMINALS, `${label}.terminal`); id(value.approachId, `${label}.approachId`); id(value.hypothesisId, `${label}.hypothesisId`);
-  string(value.symptomClass, `${label}.symptomClass`, { max: 160 }); string(value.observedSymptom, `${label}.observedSymptom`); string(value.impact, `${label}.impact`); array(value.unchanged, `${label}.unchanged`, string);
+  string(value.symptomClass, `${label}.symptomClass`, { max: 160 }); string(value.observedSymptom, `${label}.observedSymptom`); string(value.impact, `${label}.impact`); array(value.unchanged, `${label}.unchanged`, string, { min: 1 });
   exact(value.rootCause, ['state', 'summary'], ['state', 'summary'], `${label}.rootCause`); enumValue(value.rootCause.state, ROOT_CAUSE_STATES, `${label}.rootCause.state`); string(value.rootCause.summary, `${label}.rootCause.summary`);
   uniqueIds(value.evidenceRefs, `${label}.evidenceRefs`, { min: 1 }); if (!Number.isInteger(value.retryCount) || value.retryCount < 0) throw new MemoryError(`${label}.retryCount is invalid`);
   if (value.lessonId !== undefined) id(value.lessonId, `${label}.lessonId`); if (value.nextAction !== undefined) string(value.nextAction, `${label}.nextAction`);
@@ -307,7 +384,7 @@ function failureDef(value, label) {
 function feedbackDef(value, label, eventType) {
   const baseKeys = ['feedbackId', 'subjectId', 'disposition', 'acceptanceEffect', 'statement', 'evidenceRef'];
   const adverseKeys = ['baselineApproachId', 'baselineHypothesisId', 'lessonId', 'nextAction', 'correctionPlan'];
-  const allowed = eventType === 'feedback.satisfied' ? baseKeys : eventType === 'feedback.correction' ? [...baseKeys, ...adverseKeys, 'supersedesFeedbackId'] : [...baseKeys, ...adverseKeys];
+  const allowed = eventType === 'feedback.correction' ? [...baseKeys, ...adverseKeys, 'supersedesFeedbackId'] : [...baseKeys, ...adverseKeys];
   exact(value, allowed, baseKeys, label);
   id(value.feedbackId, `${label}.feedbackId`); id(value.subjectId, `${label}.subjectId`); enumValue(value.disposition, new Set(FEEDBACK_PAIRS.keys()), `${label}.disposition`);
   if (!FEEDBACK_PAIRS.get(value.disposition).has(value.acceptanceEffect)) throw new MemoryError(`${label}.acceptanceEffect does not match disposition`);
@@ -325,7 +402,7 @@ function feedbackDef(value, label, eventType) {
 function handoffDef(value, label) {
   exact(value, ['handoffId', 'taskId', 'assignmentId', 'parentRunId', 'owner', 'scope', 'pathOwnership', 'criterionIds', 'deliverables', 'prohibitedActions'], ['handoffId', 'taskId', 'assignmentId', 'parentRunId', 'owner', 'scope', 'pathOwnership', 'criterionIds', 'deliverables', 'prohibitedActions'], label);
   for (const field of ['handoffId', 'taskId', 'assignmentId', 'parentRunId', 'owner']) id(value[field], `${label}.${field}`);
-  string(value.scope, `${label}.scope`); array(value.pathOwnership, `${label}.pathOwnership`, repoPath); uniqueIds(value.criterionIds, `${label}.criterionIds`); array(value.deliverables, `${label}.deliverables`, string); array(value.prohibitedActions, `${label}.prohibitedActions`, string);
+  string(value.scope, `${label}.scope`); array(value.pathOwnership, `${label}.pathOwnership`, repoPath); if (new Set(value.pathOwnership).size !== value.pathOwnership.length) throw new MemoryError(`${label}.pathOwnership must be unique`); uniqueIds(value.criterionIds, `${label}.criterionIds`); array(value.deliverables, `${label}.deliverables`, string); array(value.prohibitedActions, `${label}.prohibitedActions`, string);
 }
 
 function artifactRef(value, label) {
@@ -390,7 +467,7 @@ const PAYLOAD_VALIDATORS = {
   'handoff.reported': (p) => definitionPayload(p, 'report', handoffReport),
   'handoff.accepted': handoffDecisionPayload,
   'handoff.rejected': handoffDecisionPayload,
-  'handoff.cancelled': (p) => { exact(p, ['handoffId', 'reason', 'evidenceRefs'], ['handoffId', 'reason', 'evidenceRefs'], 'payload'); id(p.handoffId, 'payload.handoffId'); string(p.reason, 'payload.reason'); uniqueIds(p.evidenceRefs, 'payload.evidenceRefs'); },
+  'handoff.cancelled': (p) => { exact(p, ['handoffId', 'reason', 'evidenceRefs'], ['handoffId', 'reason', 'evidenceRefs'], 'payload'); id(p.handoffId, 'payload.handoffId'); string(p.reason, 'payload.reason'); uniqueIds(p.evidenceRefs, 'payload.evidenceRefs', { min: 1 }); },
   'lesson.recorded': (p) => definitionPayload(p, 'lesson', lessonDef),
   'decision.recorded': (p) => definitionPayload(p, 'decision', decisionDef),
   'decision.revised': (p) => revisionPayload(p, 'decision', decisionDef),
@@ -409,15 +486,35 @@ function claimEvidence(payload) { exact(payload, ['claimId', 'evidenceRefs'], ['
 function feedbackPayload(payload, eventType) { exact(payload, ['feedback'], ['feedback'], 'payload'); feedbackDef(payload.feedback, 'payload.feedback', eventType); }
 function handoffDecisionPayload(payload) { exact(payload, ['handoffId', 'reportEventId', 'reason', 'evidenceRefs'], ['handoffId', 'reportEventId', 'reason', 'evidenceRefs'], 'payload'); id(payload.handoffId, 'payload.handoffId'); id(payload.reportEventId, 'payload.reportEventId'); string(payload.reason, 'payload.reason'); uniqueIds(payload.evidenceRefs, 'payload.evidenceRefs', { min: 1 }); }
 
-export function validateDraftShape(draft) {
+function validateTerminalActorAuthority(draft) {
+  if (draft.eventType === 'goal.achieved' && !['user', 'coordinator'].includes(draft.actor.kind)) {
+    throw new MemoryError('goal.achieved requires user or coordinator actor');
+  }
+  if (draft.eventType === 'task.completed' && draft.actor.kind !== 'coordinator') {
+    throw new MemoryError('task.completed requires coordinator actor');
+  }
+}
+
+function validateDraftSnapshot(draft) {
   const fields = ['eventType', 'occurredAt', 'actor', 'subject', 'goalId', 'taskId', 'supersedes', 'contradicts', 'evidenceRefs', 'sensitivity', 'payload'];
   exact(draft, fields, ['eventType', 'occurredAt', 'actor', 'subject', 'supersedes', 'contradicts', 'evidenceRefs', 'sensitivity', 'payload'], 'event draft');
+  assertAcyclicSnapshot(draft, 'event draft');
   enumValue(draft.eventType, new Set(EVENT_TYPES), 'eventType'); timestamp(draft.occurredAt, 'occurredAt'); actor(draft.actor); subject(draft.subject);
+  validateTerminalActorAuthority(draft);
   if (draft.goalId !== undefined) id(draft.goalId, 'goalId'); if (draft.taskId !== undefined) id(draft.taskId, 'taskId'); uniqueIds(draft.supersedes, 'supersedes'); uniqueIds(draft.contradicts, 'contradicts'); uniqueIds(draft.evidenceRefs, 'evidenceRefs'); enumValue(draft.sensitivity, SENSITIVITIES, 'sensitivity');
   scanSafe(draft, '', [], draft.eventType);
   PAYLOAD_VALIDATORS[draft.eventType](draft.payload);
   if (Buffer.byteLength(canonicalV2(draft), 'utf8') > MAX_EVENT_BYTES) throw new MemoryError('event draft exceeds the size limit');
-  return structuredClone(draft);
+  return draft;
+}
+
+export function validateDraftShape(draft) {
+  if (draft && typeof draft === 'object' && VALIDATED_DRAFT_SNAPSHOTS.has(draft)) return draft;
+  const snapshot = snapshotCallerValue(draft, 'event draft');
+  validateDraftSnapshot(snapshot);
+  freezeSnapshot(snapshot);
+  VALIDATED_DRAFT_SNAPSHOTS.add(snapshot);
+  return snapshot;
 }
 
 function byId(state, collection, wanted) { return state[collection].find((item) => item[`${collection.slice(0, -1)}Id`] === wanted); }
@@ -427,12 +524,14 @@ function entity(state, collection, key, wanted, label) { const found = state[col
 function absent(state, collection, key, wanted, label) { if (state[collection].some((item) => item[key] === wanted)) throw new MemoryError(`${label} already exists`); }
 function transition(current, allowed, eventType) { if (!allowed.includes(current)) throw new MemoryError(`${eventType} is forbidden from ${current ?? 'absent'}`); }
 
-function requireCriterionEvidence(state, criteria, refs, label, { evaluateEvidence, requireFreshness = false } = {}) {
+function requireCriterionEvidence(state, criteria, refs, label, { evaluateEvidence, requireFreshness = false, independentFrom = [] } = {}) {
   requireEvidence(state, refs, label);
+  const excludedVerifierIds = new Set(independentFrom);
   for (const criterion of criteria.filter((item) => item.lifecycle === 'active')) {
     for (const requiredKind of criterion.requiredEvidenceKinds) {
       const latest = [...criterion.evidenceRefs].reverse().map((ref) => evidenceById(state, ref)).find((evidence) => evidence?.kind === requiredKind);
-      if (!latest || latest.outcome !== 'passed' || !refs.includes(latest.evidenceId)) throw new MemoryError(`${label} requires latest passing evidence of every required kind`);
+      if (!latest || !evidencePolicyFacts(latest).authorizing || !refs.includes(latest.evidenceId)) throw new MemoryError(`${label} requires latest passing evidence of every required kind`);
+      if (excludedVerifierIds.has(latest.verifier.id)) throw new MemoryError(`${label} requires a verifier independent of the task and attempt owners`);
       if (requireFreshness) {
         if (typeof evaluateEvidence !== 'function') throw new MemoryError(`${label} requires internal live freshness evaluation`);
         let freshness;
@@ -455,6 +554,205 @@ export function validateDraftForPersistence(draft, state, evaluateEvidence) {
   return valid;
 }
 
+function isCanonicalInspectPath(value) {
+  const length = typeof value === 'string' ? unicodeCodePointLength(value) : null;
+  if (length === null || length < 1 || length > 500 || value !== value.trim() || value !== value.normalize('NFC')
+    || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value) || value.includes('\\')
+    || value.startsWith('/') || /^[A-Za-z]:/.test(value)) return false;
+  return value.split('/').every((part) => part && part !== '.' && part !== '..');
+}
+
+const INSPECT_TIMESTAMP_FIELDS = new Set(['generatedAt', 'capturedAt', 'observedAt', 'checkedAt']);
+
+function isStrictInspectTimestamp(value) {
+  if (typeof value !== 'string' || !ISO_UTC.test(value)) return false;
+  try { return new Date(value).toISOString() === value; } catch { return false; }
+}
+
+function canonicalInspectFields(value, field = '', depth = 0) {
+  if (depth > 8) return false;
+  if (typeof value === 'string') {
+    const length = unicodeCodePointLength(value);
+    if (length === null || length < 1 || length > MAX_STRING
+      || value !== value.trim() || value !== value.normalize('NFC')
+      || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)) return false;
+    return !INSPECT_TIMESTAMP_FIELDS.has(field) || isStrictInspectTimestamp(value);
+  }
+  if (Array.isArray(value)) {
+    return value.length <= MAX_ITEMS && value.every((item) => canonicalInspectFields(item, field, depth + 1));
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value).every(([childField, child]) => (
+      unicodeCodePointLength(childField) !== null
+      && canonicalInspectFields(child, childField, depth + 1)
+    ));
+  }
+  return value === null || typeof value === 'boolean' || Number.isSafeInteger(value);
+}
+
+function repeatedInspectEntitiesAgree(view) {
+  const register = (registry, item, idField, fields) => {
+    const itemId = item[idField];
+    let facts = registry.get(itemId);
+    if (!facts) { facts = new Map(); registry.set(itemId, facts); }
+    for (const field of fields) {
+      const encoded = Object.hasOwn(item, field) ? JSON.stringify(item[field]) : null;
+      if (facts.has(field) && facts.get(field) !== encoded) return false;
+      facts.set(field, encoded);
+    }
+    return true;
+  };
+  const taskFields = [
+    'taskId', 'title', 'owner', 'execution', 'verification', 'acceptance', 'freshness', 'nextAction',
+  ];
+  const taskRegistry = new Map();
+  for (const task of view.tasks) if (!register(taskRegistry, task, 'taskId', taskFields)) return false;
+  for (const category of ['blocked', 'failed', 'verificationFailed', 'rejected']) {
+    for (const task of view.attention[category]) if (!register(taskRegistry, task, 'taskId', taskFields)) return false;
+  }
+  const evidenceFields = [
+    'evidenceId', 'kind', 'subjectId', 'outcome', 'observedAt', 'freshness', 'scope', 'limitation',
+  ];
+  const evidenceRegistry = new Map();
+  for (const evidence of view.evidenceSummary) {
+    if (!register(evidenceRegistry, evidence, 'evidenceId', evidenceFields)) return false;
+  }
+  for (const evidence of view.attention.stale) {
+    if (!register(evidenceRegistry, evidence, 'evidenceId', evidenceFields)) return false;
+  }
+  for (const evidence of view.selectedEvidence ?? []) {
+    if (!register(evidenceRegistry, evidence, 'evidenceId', evidenceFields)) return false;
+  }
+  return true;
+}
+
+function graphifyReceiptSemantics(receipt) {
+  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return false;
+  const required = [
+    'receiptId', 'adapterVersion', 'state', 'graphifyVersion', 'graphPath', 'repositoryHead',
+    'workspaceDirty', 'observedAt', 'scope', 'limitations',
+  ];
+  const allowed = new Set([...required, 'byteSize', 'rawSha256', 'builtAtCommit']);
+  if (!canonicalInspectFields(receipt)
+    || required.some((field) => !Object.hasOwn(receipt, field))
+    || Object.keys(receipt).some((field) => !allowed.has(field))
+    || !ID.test(receipt.receiptId) || receipt.adapterVersion !== 1
+    || !['not_present', 'observed_unverified', 'commit_aligned_only', 'stale_known'].includes(receipt.state)
+    || !(receipt.graphifyVersion === null || typeof receipt.graphifyVersion === 'string')
+    || !isCanonicalInspectPath(receipt.graphPath)
+    || !(receipt.repositoryHead === 'unavailable' || GIT_OBJECT_ID.test(receipt.repositoryHead))
+    || !(typeof receipt.workspaceDirty === 'boolean' || receipt.workspaceDirty === null)
+    || typeof receipt.observedAt !== 'string' || !ISO_UTC.test(receipt.observedAt)
+    || typeof receipt.scope !== 'string'
+    || !Array.isArray(receipt.limitations) || receipt.limitations.length < 1 || receipt.limitations.length > MAX_ITEMS
+    || new Set(receipt.limitations).size !== receipt.limitations.length
+    || receipt.limitations.some((item) => typeof item !== 'string')) return false;
+  const hasBytes = Object.hasOwn(receipt, 'byteSize');
+  const hasHash = Object.hasOwn(receipt, 'rawSha256');
+  const hasBuiltAt = Object.hasOwn(receipt, 'builtAtCommit');
+  if (hasBytes && (!Number.isInteger(receipt.byteSize) || receipt.byteSize < 0 || receipt.byteSize > 64 * 1024 * 1024)) return false;
+  if (hasHash && !HASH.test(receipt.rawSha256)) return false;
+  if (hasBuiltAt && !GIT_OBJECT_ID.test(receipt.builtAtCommit)) return false;
+  if (receipt.state === 'not_present') return !hasBytes && !hasHash && !hasBuiltAt;
+  if (!hasBytes || !hasHash) return false;
+  if (receipt.state === 'commit_aligned_only') {
+    return hasBuiltAt && receipt.repositoryHead === receipt.builtAtCommit;
+  }
+  return true;
+}
+
+export function validateInspectSemantics(view) {
+  const invalid = () => { throw new MemoryError('inspect semantics are invalid', 3); };
+  if (!view || typeof view !== 'object') invalid();
+  if (Object.hasOwn(view, 'adapterVersion') || Object.hasOwn(view, 'receiptId')) {
+    if (!graphifyReceiptSemantics(view)) invalid();
+    return view;
+  }
+  if (!['coordinator', 'handoff'].includes(view.view)
+    || view.store?.schemaVersion !== 2
+    || !Object.hasOwn(view.project ?? {}, 'finalGoal')
+    || (view.view === 'handoff' && view.project.finalGoal === null)) invalid();
+  if (!canonicalInspectFields(view)) invalid();
+  if (view.view === 'coordinator' && view.project.finalGoal === null
+    && !view.warnings?.some((warning) => warning.severity === 'blocking')) invalid();
+  const identifiedArrays = {
+    criteria: 'criterionId', tasks: 'taskId', nextActions: 'subjectId', handoffs: 'handoffId',
+    feedback: 'feedbackId', evidenceSummary: 'evidenceId', sourceDrift: 'path',
+    graphifyReceipts: 'receiptId', legacy: 'legacyId', warnings: 'warningId',
+  };
+  for (const [field, idField] of Object.entries(identifiedArrays)) {
+    const items = view[field];
+    if (!Array.isArray(items)) invalid();
+    const seen = new Set();
+    for (const item of items) {
+      if (!item || typeof item !== 'object' || typeof item[idField] !== 'string' || seen.has(item[idField])) invalid();
+      seen.add(item[idField]);
+    }
+  }
+  const attentionIds = {
+    goalFailures: 'failureId', blocked: 'taskId', failed: 'taskId', verificationFailed: 'taskId',
+    rejected: 'taskId', contested: 'contradictionId', stale: 'evidenceId',
+  };
+  for (const [category, idField] of Object.entries(attentionIds)) {
+    const items = view.attention?.[category];
+    if (!Array.isArray(items) || new Set(items.map((item) => item[idField])).size !== items.length) invalid();
+  }
+  if (view.project.finalGoal !== null) {
+    const finalFailureIds = new Set(view.project.finalGoal.failureIds);
+    for (const failure of view.attention.goalFailures) {
+      if (failure.subject?.type !== 'goal' || failure.subject.id !== view.project.finalGoal.goalId
+        || !finalFailureIds.has(failure.failureId)) invalid();
+    }
+  } else if (view.attention.goalFailures.length > 0) invalid();
+  if (!repeatedInspectEntitiesAgree(view)) invalid();
+  for (const receipt of view.graphifyReceipts) if (!graphifyReceiptSemantics(receipt)) invalid();
+  if (view.view !== 'handoff') return view;
+  if (!Array.isArray(view.tasks) || view.tasks.length !== 1
+    || !Array.isArray(view.handoffs) || view.handoffs.length !== 1
+    || !Array.isArray(view.criteria) || !Array.isArray(view.selectedEvidence)
+    || !Array.isArray(view.evidenceSummary)) invalid();
+  const task = view.tasks[0]; const handoff = view.handoffs[0];
+  if (handoff.taskId !== task.taskId || handoff.owner !== task.owner) invalid();
+  const handoffCriterionIds = new Set(handoff.criterionIds);
+  const criteriaById = new Map(view.criteria.map((criterion) => [criterion.criterionId, criterion]));
+  const criterionEvidenceIds = new Map(view.criteria.map((criterion) => [criterion.criterionId, new Set(criterion.evidenceRefs)]));
+  const viewCriterionIds = new Set(criteriaById.keys());
+  const taskCriterionIds = new Set(task.criterionIds);
+  if (handoffCriterionIds.size !== handoff.criterionIds.length
+    || viewCriterionIds.size !== view.criteria.length
+    || handoffCriterionIds.size !== viewCriterionIds.size
+    || [...handoffCriterionIds].some((criterionId) => !viewCriterionIds.has(criterionId) || !taskCriterionIds.has(criterionId))) invalid();
+  const linkedSubjects = new Set([task.taskId, ...handoffCriterionIds]);
+  const selectedEvidenceIds = new Set();
+  const evidenceById = new Map();
+  for (const evidence of view.evidenceSummary) {
+    const matches = evidenceById.get(evidence.evidenceId) ?? [];
+    matches.push(evidence);
+    evidenceById.set(evidence.evidenceId, matches);
+  }
+  const commonEvidenceFields = [
+    'evidenceId', 'kind', 'subjectId', 'outcome', 'observedAt', 'freshness', 'scope', 'limitation',
+  ];
+  const selectedEvidenceFields = new Set([...commonEvidenceFields, 'locator']);
+  if (!view.selectedEvidence.length || view.evidenceSummary.length !== view.selectedEvidence.length) invalid();
+  for (const evidence of view.selectedEvidence) {
+    if (!isCanonicalInspectPath(evidence.locator) || Object.keys(evidence).some((field) => !selectedEvidenceFields.has(field))
+      || !linkedSubjects.has(evidence.subjectId)
+      || selectedEvidenceIds.has(evidence.evidenceId)) invalid();
+    selectedEvidenceIds.add(evidence.evidenceId);
+    const matches = evidenceById.get(evidence.evidenceId) ?? [];
+    if (matches.length !== 1 || commonEvidenceFields.some((field) => (
+      Object.hasOwn(evidence, field) !== Object.hasOwn(matches[0], field)
+      || evidence[field] !== matches[0][field]
+    ))) invalid();
+    if (handoffCriterionIds.has(evidence.subjectId)) {
+      if (!criterionEvidenceIds.get(evidence.subjectId).has(evidence.evidenceId)) invalid();
+    }
+  }
+  if ([...evidenceById.keys()].some((evidenceId) => !selectedEvidenceIds.has(evidenceId))) invalid();
+  return view;
+}
+
 function validateTransition(draft, state, context = {}) {
   const { eventType: type, payload: p } = draft;
   if (!state.project && type !== 'project.initialized') throw new MemoryError('project.initialized must be the first event');
@@ -464,9 +762,12 @@ function validateTransition(draft, state, context = {}) {
   if (type.startsWith('feedback.') && draft.actor.kind !== 'user') throw new MemoryError('feedback events require user actor');
   if (['criterion.waived_by_user', 'criterion.reactivated'].includes(type) && draft.actor.kind !== 'user') throw new MemoryError(`${type} requires user actor`);
   if (['handoff.assigned', 'handoff.accepted', 'handoff.rejected', 'handoff.cancelled'].includes(type) && draft.actor.kind !== 'coordinator') throw new MemoryError(`${type} requires coordinator actor`);
+  if (['claim.disputed', 'claim.superseded', 'claim.retracted'].includes(type) && draft.actor.kind !== 'coordinator') {
+    throw new MemoryError(`${type} requires coordinator actor`);
+  }
   if (type === 'handoff.reported' && draft.actor.kind !== 'subagent') throw new MemoryError('handoff.reported requires subagent actor');
   if (type === 'goal.declared' && state[MIGRATION_PROGRESS] && state[MIGRATION_PROGRESS].nextChunk !== state[MIGRATION_PROGRESS].expectedChunks) throw new MemoryError('migration chunks are incomplete');
-  validateBindings(draft, state);
+  validateInvariantGraph(draft, state, context);
   TRANSITION_VALIDATORS[type](draft, state, context);
 }
 
@@ -556,6 +857,183 @@ function validateBindings(draft, state) {
   if (draft.taskId !== undefined && draft.taskId !== ownership.taskId) throw new MemoryError('event taskId does not match subject ownership');
 }
 
+function verifyFailureAttemptReference(draft, state) {
+  const failure = draft.payload.failure;
+  if (failure.subject.type !== 'task') return;
+  const attempt = entity(state, 'attempts', 'attemptId', failure.attemptId, 'failure attempt');
+  if (attempt.taskId !== failure.subject.id || attempt.owner !== failure.owner
+    || attempt.approachId !== failure.approachId || attempt.hypothesisId !== failure.hypothesisId) {
+    throw new MemoryError('task failure does not match its attempt lineage');
+  }
+}
+
+function verifyLessonFailureReference(draft, state) {
+  const lesson = draft.payload.lesson;
+  if (!lesson.failureId) return;
+  const failure = entity(state, 'failures', 'failureId', lesson.failureId, 'lesson failure');
+  if (failure.lessonId !== lesson.lessonId) throw new MemoryError('lesson does not match the failure lesson reference');
+  if (failure.subject.type === 'task' && lesson.taskId !== failure.subject.id) {
+    throw new MemoryError('lesson task does not match its failure task');
+  }
+  if (failure.subject.type === 'goal' && lesson.taskId !== undefined) {
+    throw new MemoryError('goal failure lesson cannot claim task ownership');
+  }
+}
+
+function verifyHandoffReportFailureReferences(draft, state) {
+  const report = draft.payload.report;
+  const handoff = entity(state, 'handoffs', 'handoffId', report.handoffId, 'handoff');
+  const attempt = entity(state, 'attempts', 'attemptId', report.attemptId, 'handoff attempt');
+  const failures = report.failureIds.map((failureId) => entity(state, 'failures', 'failureId', failureId, 'handoff report failure'));
+  if (failures.some((failure) => failure.subject.type !== 'task'
+    || failure.subject.id !== handoff.taskId || failure.attemptId !== attempt.attemptId)) {
+    throw new MemoryError('handoff report failure does not belong to its task and attempt');
+  }
+  const requiresFailure = ['failed', 'blocked', 'inconclusive'].includes(report.outcome);
+  if (requiresFailure) {
+    if (!attempt.failureId || report.failureIds.length !== 1 || report.failureIds[0] !== attempt.failureId) {
+      throw new MemoryError('adverse handoff report must name its canonical attempt failure');
+    }
+  } else if (report.failureIds.length) {
+    throw new MemoryError('non-adverse handoff report cannot name failures');
+  }
+}
+
+function verifyClaimEvidenceReference(draft, state) {
+  const claim = entity(state, 'claims', 'claimId', draft.payload.claimId, 'claim');
+  verifyClaimEvidence(state, claim, draft.payload.evidenceRefs, [claim], 'claim verification');
+}
+
+function verifyClaimEvidence(state, claim, evidenceRefs, independentClaims, label) {
+  const assertorIds = new Set(independentClaims.map((item) => {
+    const assertor = state[CLAIM_ASSERTORS]?.get(item.claimId);
+    if (!assertor) throw new MemoryError(`${label} claim authority lineage is unavailable`);
+    return assertor.id;
+  }));
+  for (const evidenceRef of evidenceRefs) {
+    const evidence = entity(state, 'evidence', 'evidenceId', evidenceRef, `${label} evidence`);
+    if (evidence.subjectId !== claim.subject.id || !evidencePolicyFacts(evidence).authorizing
+      || !AUTHORITY_VERIFIER_KINDS[claim.authority]?.has(evidence.verifier.kind)
+      || assertorIds.has(evidence.verifier.id)) {
+      throw new MemoryError(`${label} evidence does not match subject, authority, outcome, and independence`);
+    }
+  }
+}
+
+function verifyClaimResolutionEvidence(draft, state) {
+  const affected = entity(state, 'claims', 'claimId', draft.payload.claimId, 'claim');
+  const replacement = draft.eventType === 'claim.superseded'
+    ? entity(state, 'claims', 'claimId', draft.payload.replacementClaimId, 'replacement claim')
+    : null;
+  const contestedMembers = state.contradictions
+    .filter((item) => item.state === 'contested' && item.claimIds.includes(affected.claimId))
+    .flatMap((item) => item.claimIds.map((claimId) => entity(state, 'claims', 'claimId', claimId, 'contested claim')));
+  const independentClaims = [...new Map(
+    [affected, replacement, ...contestedMembers].filter(Boolean).map((claim) => [claim.claimId, claim]),
+  ).values()];
+  const authorityClaims = draft.eventType === 'claim.superseded'
+    ? [affected, replacement]
+    : [affected, ...contestedMembers.filter((claim) => claim.claimId !== affected.claimId)];
+  const requiredAuthorities = new Set(authorityClaims.map((claim) => claim.authority));
+  if (authorityClaims.some((claim) => claim.subject.type !== affected.subject.type || claim.subject.id !== affected.subject.id)) {
+    throw new MemoryError('claim resolution members do not share one subject');
+  }
+  const assertorIds = new Set(independentClaims.map((claim) => {
+    const assertor = state[CLAIM_ASSERTORS]?.get(claim.claimId);
+    if (!assertor) throw new MemoryError('claim resolution authority lineage is unavailable');
+    return assertor.id;
+  }));
+  const coveredAuthorities = new Set();
+  for (const evidenceRef of draft.payload.evidenceRefs) {
+    const evidence = entity(state, 'evidence', 'evidenceId', evidenceRef, 'claim resolution evidence');
+    if (evidence.subjectId !== affected.subject.id || !evidencePolicyFacts(evidence).authorizing
+      || assertorIds.has(evidence.verifier.id)) {
+      throw new MemoryError('claim resolution evidence does not match subject, outcome, and independence');
+    }
+    const matches = [...requiredAuthorities].filter((authority) => (
+      AUTHORITY_VERIFIER_KINDS[authority]?.has(evidence.verifier.kind)
+    ));
+    if (!matches.length) throw new MemoryError('claim resolution evidence does not match an affected authority');
+    matches.forEach((authority) => coveredAuthorities.add(authority));
+  }
+  if ([...requiredAuthorities].some((authority) => !coveredAuthorities.has(authority))) {
+    throw new MemoryError('claim resolution evidence does not cover every affected authority');
+  }
+}
+
+const TASK_TERMINAL_EVENTS = Object.freeze({
+  blocked: 'task.blocked',
+  failed: 'task.failed',
+  completed: 'task.completed',
+  abandoned: 'task.abandoned',
+});
+const TASK_TERMINAL_EVENT_TYPES = new Set(Object.values(TASK_TERMINAL_EVENTS));
+
+function currentTaskTerminalEvent(state, task) {
+  const metadata = state[EVENT_META];
+  if (!(metadata instanceof Map)) throw new MemoryError('task terminal event lineage is unavailable');
+  let latest = null;
+  for (const [eventId, meta] of metadata) {
+    if (!TASK_TERMINAL_EVENT_TYPES.has(meta.eventType)
+      || meta.subject?.type !== 'task' || meta.subject.id !== task.taskId) continue;
+    if (!latest || meta.sequence > latest.sequence) latest = { eventId, ...meta };
+  }
+  if (!latest || latest.eventType !== TASK_TERMINAL_EVENTS[task.execution]) {
+    throw new MemoryError('task current terminal event does not match its execution state');
+  }
+  return latest;
+}
+
+function taskReopenTransition(draft, state) {
+  const task = entity(state, 'tasks', 'taskId', draft.subject.id, 'task');
+  transition(task.execution, ['blocked', 'failed', 'completed', 'abandoned'], draft.eventType);
+  const terminal = currentTaskTerminalEvent(state, task);
+  if (draft.payload.priorEventId !== terminal.eventId) {
+    throw new MemoryError('task.reopened must name the task current terminal event');
+  }
+  const triggerRequired = task.execution === 'completed' || task.acceptance === 'rejected';
+  if (triggerRequired && !draft.payload.triggerFeedbackId) {
+    throw new MemoryError('reopening completed or rejected work requires feedback');
+  }
+  if (draft.payload.triggerFeedbackId) {
+    const feedback = entity(state, 'feedback', 'feedbackId', draft.payload.triggerFeedbackId, 'trigger feedback');
+    const feedbackEventId = feedback.derivedFromEventIds[0];
+    const feedbackMeta = state[EVENT_META]?.get(feedbackEventId);
+    const newCriterion = ['feedback.dissatisfied', 'feedback.rejected'].includes(feedbackMeta?.eventType)
+      && Boolean(feedback.lessonId || feedback.nextAction || feedback.correctionPlan);
+    if (feedback.lifecycle !== 'active' || feedback.subjectId !== task.taskId
+      || feedbackMeta?.actor?.kind !== 'user' || feedbackMeta.subject?.type !== 'task'
+      || feedbackMeta.subject.id !== task.taskId || feedbackMeta.sequence <= terminal.sequence
+      || (feedbackMeta.eventType !== 'feedback.correction' && !newCriterion)) {
+      throw new MemoryError('task reopening feedback must be active, task-bound, user corrective, and newer than the terminal event');
+    }
+    const evidence = entity(state, 'evidence', 'evidenceId', feedback.evidenceRef, 'trigger feedback evidence');
+    if (evidence.kind !== 'user_message' || evidence.subjectId !== task.taskId
+      || evidence.verifier.kind !== 'user' || evidence.verifier.id !== feedbackMeta.actor.id
+      || !draft.payload.evidenceRefs.includes(feedback.evidenceRef)
+      || !draft.evidenceRefs.includes(feedback.evidenceRef)) {
+      throw new MemoryError('task reopening feedback evidence does not match the task and user');
+    }
+  }
+  requireEvidence(state, draft.payload.evidenceRefs, draft.eventType);
+}
+
+const INVARIANT_REFERENCE_GRAPH = Object.freeze({
+  '*': Object.freeze([validateBindings]),
+  'failure.recorded': Object.freeze([verifyFailureAttemptReference]),
+  'lesson.recorded': Object.freeze([verifyLessonFailureReference]),
+  'handoff.reported': Object.freeze([verifyHandoffReportFailureReferences]),
+  'claim.verified': Object.freeze([verifyClaimEvidenceReference]),
+  'claim.superseded': Object.freeze([verifyClaimResolutionEvidence]),
+  'claim.retracted': Object.freeze([verifyClaimResolutionEvidence]),
+});
+
+function validateInvariantGraph(draft, state, context) {
+  for (const validator of [...INVARIANT_REFERENCE_GRAPH['*'], ...(INVARIANT_REFERENCE_GRAPH[draft.eventType] ?? [])]) {
+    validator(draft, state, context);
+  }
+}
+
 const TRANSITION_VALIDATORS = Object.fromEntries(EVENT_TYPES.map((type) => [type, () => {}]));
 Object.assign(TRANSITION_VALIDATORS, {
   'project.initialized': (d) => { if ((d.payload.initialization === 'migration') !== (d.actor.kind === 'migration')) throw new MemoryError('migration initialization requires migration actor'); },
@@ -565,7 +1043,7 @@ Object.assign(TRANSITION_VALIDATORS, {
   'goal.reopened': (d, s) => { const g = entity(s, 'goals', 'goalId', d.subject.id, 'goal'); transition(g.lifecycle, ['blocked', 'abandoned', 'achieved'], d.eventType); if (g.isFinal && ['abandoned', 'achieved'].includes(g.lifecycle) && d.actor.kind !== 'user') throw new MemoryError('reopening final goal requires user actor'); requireEvidence(s, [d.payload.evidenceRef], d.eventType); },
   'goal.abandoned': (d, s) => goalFailureTransition(d, s, ['active', 'blocked'], 'abandoned'),
   'goal.retired': (d, s) => { const g = entity(s, 'goals', 'goalId', d.subject.id, 'goal'); transition(g.lifecycle, ['active', 'blocked', 'abandoned'], d.eventType); if (g.isFinal) throw new MemoryError('final goal cannot be retired'); requireEvidence(s, [d.payload.evidenceRef], d.eventType); },
-  'goal.achieved': (d, s, context) => { const g = entity(s, 'goals', 'goalId', d.subject.id, 'goal'); transition(g.lifecycle, ['active'], d.eventType); const feedback = entity(s, 'feedback', 'feedbackId', d.payload.acceptanceFeedbackId, 'feedback'); const acceptanceEvidence = evidenceById(s, feedback.evidenceRef); if (feedback.lifecycle !== 'active' || feedback.subjectId !== g.goalId || feedback.acceptanceEffect !== 'accept' || !acceptanceEvidence || acceptanceEvidence.kind !== 'user_message' || acceptanceEvidence.subjectId !== g.goalId) throw new MemoryError('goal achievement requires user acceptance evidence bound to the same goal'); const criteria = g.criterionIds.map((criterionId) => entity(s, 'criteria', 'criterionId', criterionId, 'criterion')); requireCriterionEvidence(s, criteria, d.payload.criterionEvidenceRefs, d.eventType, context); if (s.tasks.some((t) => t.goalId === g.goalId && t.requiredForGoal && t.execution !== 'completed')) throw new MemoryError('goal tasks are not completed'); },
+  'goal.achieved': (d, s, context) => { const g = entity(s, 'goals', 'goalId', d.subject.id, 'goal'); transition(g.lifecycle, ['active'], d.eventType); const feedback = entity(s, 'feedback', 'feedbackId', d.payload.acceptanceFeedbackId, 'feedback'); const acceptanceEvidence = evidenceById(s, feedback.evidenceRef); if (feedback.lifecycle !== 'active' || feedback.subjectId !== g.goalId || feedback.acceptanceEffect !== 'accept' || !acceptanceEvidence || acceptanceEvidence.kind !== 'user_message' || acceptanceEvidence.subjectId !== g.goalId) throw new MemoryError('goal achievement requires user acceptance evidence bound to the same goal'); const criteria = g.criterionIds.map((criterionId) => entity(s, 'criteria', 'criterionId', criterionId, 'criterion')); const criterionTaskIds = new Set(criteria.filter((criterion) => criterion.ownerType === 'task').map((criterion) => criterion.ownerId)); const relevantTasks = s.tasks.filter((task) => task.goalId === g.goalId && (task.requiredForGoal || criterionTaskIds.has(task.taskId))); const relevantTaskIds = new Set(relevantTasks.map((task) => task.taskId)); const independentFrom = [...relevantTasks.map((task) => task.owner), ...s.attempts.filter((attempt) => relevantTaskIds.has(attempt.taskId)).map((attempt) => attempt.owner)]; requireCriterionEvidence(s, criteria, d.payload.criterionEvidenceRefs, d.eventType, { ...context, independentFrom }); if (s.tasks.some((t) => t.goalId === g.goalId && t.requiredForGoal && t.execution !== 'completed')) throw new MemoryError('goal tasks are not completed'); },
   'criterion.declared': (d, s) => { const c = d.payload.criterion; absent(s, 'criteria', 'criterionId', c.criterionId, 'criterion'); entity(s, c.ownerType === 'goal' ? 'goals' : 'tasks', `${c.ownerType}Id`, c.ownerId, 'criterion owner'); },
   'criterion.revised': (d, s) => { const replacement = d.payload.criterion; const c = entity(s, 'criteria', 'criterionId', replacement.criterionId, 'criterion'); transition(c.lifecycle, ['active'], d.eventType); entity(s, replacement.ownerType === 'goal' ? 'goals' : 'tasks', `${replacement.ownerType}Id`, replacement.ownerId, 'criterion owner'); },
   'criterion.waived_by_user': (d, s) => { const c = entity(s, 'criteria', 'criterionId', d.subject.id, 'criterion'); transition(c.lifecycle, ['active'], d.eventType); if (!c.waivableByUser) throw new MemoryError('criterion is not waivable'); requireEvidence(s, [d.payload.evidenceRef], d.eventType); },
@@ -575,13 +1053,26 @@ Object.assign(TRANSITION_VALIDATORS, {
   'task.revised': (d, s) => { const current = entity(s, 'tasks', 'taskId', d.payload.task.taskId, 'task'); transition(current.execution, ['planned'], d.eventType); const replacement = d.payload.task; for (const key of ['goalId', 'owner', 'userFacing', 'requiredForGoal']) if (replacement[key] !== current[key]) throw new MemoryError(`task.revised cannot change ${key}`); entity(s, 'goals', 'goalId', replacement.goalId, 'task goal'); replacement.dependencyIds.forEach((value) => entity(s, 'tasks', 'taskId', value, 'task dependency')); replacement.criterionIds.forEach((value) => entity(s, 'criteria', 'criterionId', value, 'task criterion')); },
   'attempt.started': attemptStartTransition,
   'attempt.reported': attemptReportTransition,
-  'task.started': (d, s) => { const t = entity(s, 'tasks', 'taskId', d.subject.id, 'task'); transition(t.execution, ['planned'], d.eventType); const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt'); if (a.taskId !== t.taskId || a.owner !== t.owner || a.outcome !== 'in_progress') throw new MemoryError('task.started requires matching open attempt'); },
-  'task.implemented': (d, s) => { const t = taskAttempt(d, s, ['in_progress']); requireEvidence(s, d.payload.deliverableEvidenceRefs, d.eventType); if (!d.payload.deliverableEvidenceRefs.length) throw new MemoryError('task.implemented requires deliverable evidence'); return t; },
+  'task.started': (d, s) => { const t = entity(s, 'tasks', 'taskId', d.subject.id, 'task'); transition(t.execution, ['planned'], d.eventType); const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt'); if (t.currentAttemptId !== a.attemptId || a.taskId !== t.taskId || a.owner !== t.owner || a.outcome !== 'in_progress') throw new MemoryError('task.started requires its current matching open attempt and owner'); },
+  'task.implemented': (d, s) => { const t = taskAttempt(d, s, ['in_progress'], ['in_progress']); requireEvidence(s, d.payload.deliverableEvidenceRefs, d.eventType); if (!d.payload.deliverableEvidenceRefs.length) throw new MemoryError('task.implemented requires deliverable evidence'); return t; },
   'task.blocked': (d, s) => taskFailureTransition(d, s, ['planned', 'in_progress', 'implemented'], 'blocked'),
   'task.failed': (d, s) => taskFailureTransition(d, s, ['in_progress', 'implemented'], 'failed'),
-  'task.completed': (d, s, context) => { const t = taskAttempt(d, s, ['implemented']); const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt'); if (a.outcome !== 'succeeded') throw new MemoryError('task.completed requires succeeded attempt'); const criteria = t.criterionIds.map((criterionId) => entity(s, 'criteria', 'criterionId', criterionId, 'criterion')); requireCriterionEvidence(s, criteria, d.payload.criterionEvidenceRefs, d.eventType, context); },
-  'task.abandoned': (d, s) => { const t = entity(s, 'tasks', 'taskId', d.subject.id, 'task'); transition(t.execution, ['planned', 'in_progress', 'implemented', 'blocked'], d.eventType); if (t.currentAttemptId) { const a = entity(s, 'attempts', 'attemptId', t.currentAttemptId, 'attempt'); if (a.outcome === 'in_progress') throw new MemoryError('open attempt must be reported abandoned first'); } requireEvidence(s, d.payload.evidenceRefs, d.eventType); },
-  'task.reopened': (d, s) => { const t = entity(s, 'tasks', 'taskId', d.subject.id, 'task'); transition(t.execution, ['blocked', 'failed', 'completed', 'abandoned'], d.eventType); if ((t.execution === 'completed' || t.acceptance === 'rejected') && !d.payload.triggerFeedbackId) throw new MemoryError('reopening completed or rejected work requires feedback'); if (d.payload.triggerFeedbackId) entity(s, 'feedback', 'feedbackId', d.payload.triggerFeedbackId, 'trigger feedback'); requireEvidence(s, d.payload.evidenceRefs, d.eventType); },
+  'task.completed': (d, s, context) => { const t = taskAttempt(d, s, ['implemented'], ['succeeded']); const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt'); const criteria = t.criterionIds.map((criterionId) => entity(s, 'criteria', 'criterionId', criterionId, 'criterion')); requireCriterionEvidence(s, criteria, d.payload.criterionEvidenceRefs, d.eventType, { ...context, independentFrom: [t.owner, a.owner] }); },
+  'task.abandoned': (d, s) => {
+    const t = entity(s, 'tasks', 'taskId', d.subject.id, 'task');
+    transition(t.execution, ['planned', 'in_progress', 'implemented', 'blocked'], d.eventType);
+    if (d.payload.attemptId !== undefined) {
+      const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt');
+      if (t.currentAttemptId !== a.attemptId || a.taskId !== t.taskId || a.owner !== t.owner || a.outcome !== 'abandoned') {
+        throw new MemoryError('task.abandoned attempt must be the task current matching abandoned attempt');
+      }
+    } else if (t.currentAttemptId) {
+      const a = entity(s, 'attempts', 'attemptId', t.currentAttemptId, 'attempt');
+      if (a.outcome === 'in_progress') throw new MemoryError('open attempt must be reported abandoned first');
+    }
+    requireEvidence(s, d.payload.evidenceRefs, d.eventType);
+  },
+  'task.reopened': taskReopenTransition,
   'evidence.recorded': (d, s) => { absent(s, 'evidence', 'evidenceId', d.payload.evidence.evidenceId, 'evidence'); if (!subjectExists(s, d.payload.evidence.subjectId)) throw new MemoryError('evidence subject does not exist'); },
   'failure.recorded': failureTransition,
   'feedback.satisfied': feedbackTransition,
@@ -590,11 +1081,28 @@ Object.assign(TRANSITION_VALIDATORS, {
   'feedback.correction': feedbackTransition,
   'claim.asserted': claimAssertTransition,
   'claim.verified': (d, s) => { entity(s, 'claims', 'claimId', d.payload.claimId, 'claim'); requireEvidence(s, d.payload.evidenceRefs, d.eventType); },
-  'claim.disputed': (d, s) => { d.payload.claimIds.forEach((value) => entity(s, 'claims', 'claimId', value, 'claim')); requireEvidence(s, d.payload.evidenceRefs, d.eventType); },
-  'claim.superseded': (d, s) => { const old = entity(s, 'claims', 'claimId', d.payload.claimId, 'claim'); const replacement = entity(s, 'claims', 'claimId', d.payload.replacementClaimId, 'replacement claim'); if (!['active', 'contested'].includes(old.lifecycle) || !['active', 'contested'].includes(replacement.lifecycle) || old.claimId === replacement.claimId) throw new MemoryError('claim supersession is invalid'); requireEvidence(s, d.payload.evidenceRefs, d.eventType); },
+  'claim.disputed': (d, s) => {
+    const claims = d.payload.claimIds.map((value) => entity(s, 'claims', 'claimId', value, 'claim'));
+    const first = claims[0];
+    if (claims.some((claim) => claim.lifecycle !== 'active' || !compatibleClaimMember(first, claim))) {
+      throw new MemoryError('manual claim dispute members are incompatible or inactive');
+    }
+    requireEvidence(s, d.payload.evidenceRefs, d.eventType);
+  },
+  'claim.superseded': (d, s) => {
+    const old = entity(s, 'claims', 'claimId', d.payload.claimId, 'claim');
+    const replacement = entity(s, 'claims', 'claimId', d.payload.replacementClaimId, 'replacement claim');
+    const contestedSets = s.contradictions.filter((item) => item.state === 'contested' && item.claimIds.includes(old.claimId));
+    if (!['active', 'contested'].includes(old.lifecycle) || !['active', 'contested'].includes(replacement.lifecycle)
+      || old.claimId === replacement.claimId || !compatibleClaimMember(old, replacement)
+      || contestedSets.some((item) => !item.claimIds.includes(replacement.claimId))) {
+      throw new MemoryError('claim supersession is invalid');
+    }
+    requireEvidence(s, d.payload.evidenceRefs, d.eventType);
+  },
   'claim.retracted': (d, s) => { const c = entity(s, 'claims', 'claimId', d.payload.claimId, 'claim'); if (!['active', 'contested'].includes(c.lifecycle)) throw new MemoryError('claim cannot be retracted'); requireEvidence(s, d.payload.evidenceRefs, d.eventType); },
-  'handoff.assigned': (d, s) => { const h = d.payload.handoff; absent(s, 'handoffs', 'handoffId', h.handoffId, 'handoff'); entity(s, 'tasks', 'taskId', h.taskId, 'handoff task'); h.criterionIds.forEach((value) => entity(s, 'criteria', 'criterionId', value, 'handoff criterion')); },
-  'handoff.reported': (d, s) => { const h = entity(s, 'handoffs', 'handoffId', d.payload.report.handoffId, 'handoff'); transition(h.state, ['assigned'], d.eventType); if (h.owner !== d.actor.id) throw new MemoryError('handoff report actor does not match owner'); entity(s, 'attempts', 'attemptId', d.payload.report.attemptId, 'handoff attempt'); requireEvidence(s, d.payload.report.evidenceRefs, d.eventType); },
+  'handoff.assigned': (d, s) => { const h = d.payload.handoff; absent(s, 'handoffs', 'handoffId', h.handoffId, 'handoff'); const task = entity(s, 'tasks', 'taskId', h.taskId, 'handoff task'); h.criterionIds.forEach((value) => { entity(s, 'criteria', 'criterionId', value, 'handoff criterion'); if (!task.criterionIds.includes(value)) throw new MemoryError('handoff criterion is not linked to its task'); }); },
+  'handoff.reported': (d, s) => { const h = entity(s, 'handoffs', 'handoffId', d.payload.report.handoffId, 'handoff'); transition(h.state, ['assigned'], d.eventType); if (h.owner !== d.actor.id) throw new MemoryError('handoff report actor does not match owner'); const attempt = entity(s, 'attempts', 'attemptId', d.payload.report.attemptId, 'handoff attempt'); if (attempt.taskId !== h.taskId || attempt.owner !== h.owner || !ATTEMPT_OUTCOMES.has(attempt.outcome) || attempt.outcome !== d.payload.report.outcome) throw new MemoryError('handoff report attempt does not match the terminal task, owner, and outcome'); requireEvidence(s, d.payload.report.evidenceRefs, d.eventType); },
   'handoff.accepted': handoffDecisionTransition,
   'handoff.rejected': handoffDecisionTransition,
   'handoff.cancelled': (d, s) => { const h = entity(s, 'handoffs', 'handoffId', d.payload.handoffId, 'handoff'); transition(h.state, ['assigned', 'reported'], d.eventType); requireEvidence(s, d.payload.evidenceRefs, d.eventType); },
@@ -606,8 +1114,8 @@ Object.assign(TRANSITION_VALIDATORS, {
 });
 
 function goalFailureTransition(d, s, allowed, terminal) { const g = entity(s, 'goals', 'goalId', d.subject.id, 'goal'); transition(g.lifecycle, Array.isArray(allowed) ? allowed : [allowed], d.eventType); const f = entity(s, 'failures', 'failureId', d.payload.failureId, 'failure'); if (f.subject.type !== 'goal' || f.subject.id !== g.goalId || f.terminal !== terminal) throw new MemoryError('goal failure does not match transition'); if (d.payload.evidenceRef) requireEvidence(s, [d.payload.evidenceRef], d.eventType); }
-function taskAttempt(d, s, allowed) { const t = entity(s, 'tasks', 'taskId', d.subject.id, 'task'); transition(t.execution, allowed, d.eventType); const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt'); if (a.taskId !== t.taskId) throw new MemoryError('attempt does not belong to task'); return t; }
-function taskFailureTransition(d, s, allowed, terminal) { const t = taskAttempt(d, s, allowed); const f = entity(s, 'failures', 'failureId', d.payload.failureId, 'failure'); const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt'); if (f.subject.id !== t.taskId || f.attemptId !== a.attemptId || f.terminal !== terminal || a.outcome !== terminal) throw new MemoryError('task failure does not match attempt'); }
+function taskAttempt(d, s, allowed, outcomes) { const t = entity(s, 'tasks', 'taskId', d.subject.id, 'task'); transition(t.execution, allowed, d.eventType); const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt'); if (t.currentAttemptId !== a.attemptId || a.taskId !== t.taskId || a.owner !== t.owner || !outcomes.includes(a.outcome)) throw new MemoryError(`${d.eventType} requires the task current attempt, matching owner, and matching outcome`); return t; }
+function taskFailureTransition(d, s, allowed, terminal) { const t = taskAttempt(d, s, allowed, [terminal]); const f = entity(s, 'failures', 'failureId', d.payload.failureId, 'failure'); const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt'); if (f.subject.id !== t.taskId || f.attemptId !== a.attemptId || f.terminal !== terminal) throw new MemoryError('task failure does not match attempt'); }
 function attemptStartTransition(d, s) {
   const a = d.payload.attempt;
   absent(s, 'attempts', 'attemptId', a.attemptId, 'attempt');
@@ -657,13 +1165,53 @@ function attemptStartTransition(d, s) {
 }
 function attemptReportTransition(d, s) { const a = entity(s, 'attempts', 'attemptId', d.payload.attemptId, 'attempt'); transition(a.outcome, ['in_progress'], d.eventType); if (Date.parse(d.payload.endedAt) < Date.parse(a.startedAt)) throw new MemoryError('attempt endedAt precedes its start'); requireEvidence(s, d.payload.evidenceRefs, d.eventType); if (d.payload.outcome === 'succeeded' && a.respondsToFailureId && !d.payload.evidenceRefs.length) throw new MemoryError('successful retry resolution requires outcome evidence'); if (d.payload.failureId) { const f = entity(s, 'failures', 'failureId', d.payload.failureId, 'attempt failure'); if (f.attemptId !== a.attemptId || f.terminal !== d.payload.outcome) throw new MemoryError('attempt failure does not match outcome'); } }
 function subjectExists(s, wanted) { return s.project?.projectId === wanted || ['goals', 'criteria', 'tasks', 'attempts', 'claims', 'evidence', 'failures', 'feedback', 'handoffs', 'lessons', 'decisions'].some((collection) => s[collection].some((item) => Object.values(item).includes(wanted))); }
-function failureTransition(d, s) { const f = d.payload.failure; absent(s, 'failures', 'failureId', f.failureId, 'failure'); if (f.subject.type === 'task') { const t = entity(s, 'tasks', 'taskId', f.subject.id, 'failure task'); const a = entity(s, 'attempts', 'attemptId', f.attemptId, 'failure attempt'); if (a.taskId !== t.taskId || f.owner !== a.owner) throw new MemoryError('task failure owner/attempt mismatch'); } else entity(s, 'goals', 'goalId', f.subject.id, 'failure goal'); requireEvidence(s, f.evidenceRefs, d.eventType); if (f.lessonId && !s.lessons.some((l) => l.lessonId === f.lessonId)) { /* forward lesson link is retained and resolved later */ } }
-function feedbackTransition(d, s) { const f = d.payload.feedback; absent(s, 'feedback', 'feedbackId', f.feedbackId, 'feedback'); if (!subjectExists(s, f.subjectId)) throw new MemoryError('feedback subject does not exist'); const evidence = entity(s, 'evidence', 'evidenceId', f.evidenceRef, 'feedback evidence'); if (evidence.kind !== 'user_message' || evidence.verifier.kind !== 'user') throw new MemoryError('feedback requires user_message evidence'); const active = [...s.feedback].reverse().find((item) => item.subjectId === f.subjectId && item.lifecycle === 'active'); if (d.eventType === 'feedback.correction') { if (!active || active.feedbackId !== f.supersedesFeedbackId) throw new MemoryError('feedback correction must supersede current active feedback'); } else if (active) throw new MemoryError('active feedback requires explicit correction'); }
-function claimAssertTransition(d, s) { const c = d.payload.claim; absent(s, 'claims', 'claimId', c.claimId, 'claim'); requireEvidence(s, d.payload.evidenceRefs, d.eventType); const key = claimKey(c); const existing = s.claims.filter((item) => item.claimKey === key); if (existing.some((item) => item.cardinality !== c.cardinality)) throw new MemoryError('claim cardinality cannot change'); }
+function failureTransition(d, s) { const f = d.payload.failure; absent(s, 'failures', 'failureId', f.failureId, 'failure'); if (f.subject.type === 'task') entity(s, 'tasks', 'taskId', f.subject.id, 'failure task'); else entity(s, 'goals', 'goalId', f.subject.id, 'failure goal'); requireEvidence(s, f.evidenceRefs, d.eventType); }
+function feedbackTransition(d, s) { const f = d.payload.feedback; absent(s, 'feedback', 'feedbackId', f.feedbackId, 'feedback'); if (!subjectExists(s, f.subjectId)) throw new MemoryError('feedback subject does not exist'); const evidence = entity(s, 'evidence', 'evidenceId', f.evidenceRef, 'feedback evidence'); if (evidence.kind !== 'user_message' || evidence.subjectId !== f.subjectId || evidence.verifier.kind !== 'user' || evidence.verifier.id !== d.actor.id) throw new MemoryError('feedback requires matching user_message evidence'); const active = [...s.feedback].reverse().find((item) => item.subjectId === f.subjectId && item.lifecycle === 'active'); if (d.eventType === 'feedback.correction') { if (!active || active.feedbackId !== f.supersedesFeedbackId) throw new MemoryError('feedback correction must supersede current active feedback'); } else if (active) throw new MemoryError('active feedback requires explicit correction'); }
+function claimAssertTransition(d, s) {
+  const c = d.payload.claim;
+  absent(s, 'claims', 'claimId', c.claimId, 'claim');
+  requireEvidence(s, d.payload.evidenceRefs, d.eventType);
+  const authorityMatrix = {
+    user_stated: new Set(['user']),
+    source_observed: new Set(['repository']),
+    tool_observed: new Set(['tool']),
+    agent_reported: new Set(['coordinator', 'subagent']),
+    agent_inferred: new Set(['coordinator', 'subagent']),
+    legacy_unverified: new Set(['migration']),
+  };
+  if (!authorityMatrix[c.basis]?.has(c.authority)) throw new MemoryError('claim basis and authority do not match');
+  if (['agent_reported', 'agent_inferred'].includes(c.basis) && d.actor.kind !== c.authority) {
+    throw new MemoryError('agent claim actor and authority do not match');
+  }
+  if (c.basis === 'legacy_unverified' && d.actor.kind !== 'migration') throw new MemoryError('legacy claim requires migration actor');
+  if (c.basis === 'user_stated' && !['user', 'coordinator'].includes(d.actor.kind)) throw new MemoryError('user claim requires user or coordinator actor');
+  if (['source_observed', 'tool_observed'].includes(c.basis) && !['coordinator', 'subagent', 'tool'].includes(d.actor.kind)) {
+    throw new MemoryError('observed claim actor is invalid');
+  }
+  if (['user', 'tool', 'repository'].includes(c.authority)) {
+    const evidence = d.payload.evidenceRefs.map((ref) => evidenceById(s, ref));
+    const matches = evidence.some((item) => {
+      if (!item || item.subjectId !== c.subject.id || !evidencePolicyFacts(item).sourceBound) return false;
+      if (c.authority === 'user') return item.kind === 'user_message' && item.verifier.kind === 'user';
+      if (c.authority === 'tool') return ['command', 'test', 'browser_render', 'graphify_receipt'].includes(item.kind) && item.verifier.kind === 'tool';
+      return ['git_blob', 'file', 'url'].includes(item.kind) && item.verifier.kind === 'tool';
+    });
+    if (!matches) throw new MemoryError('authoritative claim requires matching evidence');
+  }
+  const key = claimKey(c);
+  const existing = s.claims.filter((item) => item.claimKey === key);
+  if (existing.some((item) => item.cardinality !== c.cardinality)) throw new MemoryError('claim cardinality cannot change');
+}
+function compatibleClaimMember(left, right) {
+  return left.claimKey === right.claimKey
+    && left.cardinality === right.cardinality
+    && (left.cardinality !== 'many' || left.valueKey === right.valueKey);
+}
 function handoffDecisionTransition(d, s) { const h = entity(s, 'handoffs', 'handoffId', d.payload.handoffId, 'handoff'); transition(h.state, ['reported'], d.eventType); if (h.derivedFromEventIds.at(-1) !== d.payload.reportEventId) throw new MemoryError('handoff decision report does not match'); requireEvidence(s, d.payload.evidenceRefs, d.eventType); }
 
 function cloneDefinition(definition, eventId, derived = {}) { return { ...structuredClone(definition), ...derived, derivedFromEventIds: [eventId] }; }
 function addDerived(item, eventId) { item.derivedFromEventIds.push(eventId); }
+function pushUnique(target, values) { for (const value of values) if (!target.includes(value)) target.push(value); }
 const GOAL_DEFINITION_KEYS = ['goalId', 'title', 'outcome', 'isFinal', 'parentGoalId', 'authority', 'basis', 'criterionIds'];
 const CRITERION_DEFINITION_KEYS = ['criterionId', 'ownerType', 'ownerId', 'condition', 'scope', 'requiredEvidenceKinds', 'freshnessPolicy', 'waivableByUser'];
 const TASK_DEFINITION_KEYS = ['taskId', 'goalId', 'title', 'scope', 'pathOwnership', 'owner', 'dependencyIds', 'criterionIds', 'userFacing', 'requiredForGoal'];
@@ -674,6 +1222,54 @@ function replaceDefinition(current, definition, eventId, definitionKeys) {
   addDerived(current, eventId);
 }
 function compareText(left, right) { return left === right ? 0 : left < right ? -1 : 1; }
+function setDerivedAxis(item, field, value, eventId) {
+  if (item[field] === value) return;
+  item[field] = value;
+  if (item.derivedFromEventIds && !item.derivedFromEventIds.includes(eventId)) addDerived(item, eventId);
+}
+function criterionVerification(state, criterion) {
+  if (criterion.lifecycle !== 'active') return 'not_applicable';
+  const latestByKind = criterion.requiredEvidenceKinds.map((kind) => (
+    [...criterion.evidenceRefs].reverse()
+      .map((evidenceId) => evidenceById(state, evidenceId))
+      .find((evidence) => evidence?.kind === kind)
+  ));
+  if (latestByKind.some((evidence) => !evidence)) return 'not_run';
+  if (latestByKind.some((evidence) => evidence.outcome === 'failed')) return 'failed';
+  if (latestByKind.some((evidence) => !evidencePolicyFacts(evidence).authorizing)) return 'inconclusive';
+  return 'passed';
+}
+function aggregateVerification(values, { noCriteria = 'not_run' } = {}) {
+  if (!values.length) return noCriteria;
+  if (values.includes('failed')) return 'failed';
+  if (values.includes('inconclusive')) return 'inconclusive';
+  if (values.includes('not_run')) return 'not_run';
+  return values.every((value) => value === 'passed') ? 'passed' : 'not_applicable';
+}
+function acceptanceFromFeedback(state, subjectId, fallback) {
+  const feedback = [...state.feedback].reverse().find((item) => item.subjectId === subjectId && item.lifecycle === 'active');
+  if (!feedback) return fallback;
+  if (feedback.acceptanceEffect === 'accept') return 'accepted';
+  if (feedback.acceptanceEffect === 'reject') return 'rejected';
+  return 'pending';
+}
+function recomputeProjectionTruthAxes(state, eventId) {
+  for (const criterion of state.criteria) {
+    setDerivedAxis(criterion, 'verification', criterionVerification(state, criterion), eventId);
+  }
+  for (const task of state.tasks) {
+    const criteria = task.criterionIds
+      .map((criterionId) => state.criteria.find((criterion) => criterion.criterionId === criterionId))
+      .filter(Boolean);
+    const active = criteria.filter((criterion) => criterion.lifecycle === 'active');
+    const noCriteria = criteria.length ? 'not_applicable' : 'not_run';
+    setDerivedAxis(task, 'verification', aggregateVerification(active.map((criterion) => criterion.verification), { noCriteria }), eventId);
+    setDerivedAxis(task, 'acceptance', acceptanceFromFeedback(state, task.taskId, task.userFacing ? 'pending' : 'not_requested'), eventId);
+  }
+  for (const goal of state.goals) {
+    setDerivedAxis(goal, 'acceptance', acceptanceFromFeedback(state, goal.goalId, 'pending'), eventId);
+  }
+}
 function sortState(state) {
   const stableKeys = {
     goals: ['goalId'], criteria: ['criterionId'], tasks: ['taskId'], attempts: ['attemptId'], claims: ['claimId'], evidence: ['evidenceId'],
@@ -688,6 +1284,19 @@ function sortState(state) {
   }
   return state;
 }
+
+function assertProjectionCollectionBounds(value) {
+  const pending = [value];
+  while (pending.length) {
+    const current = pending.pop();
+    if (Array.isArray(current)) {
+      if (current.length > MAX_ITEMS) throw new MemoryError('projection collection exceeds the schema bound', 3);
+      pending.push(...current);
+    } else if (current && typeof current === 'object') {
+      pending.push(...Object.values(current));
+    }
+  }
+}
 function claimKey(claim) { return sha256(canonicalV2({ subject: claim.subject, predicate: claim.predicate, scopeKey: claim.scopeKey })); }
 function contradictionId(claimIds) { return `contradiction-${sha256(canonicalV2([...claimIds].sort())).slice(0, 24)}`; }
 
@@ -697,6 +1306,7 @@ export function emptyProjectState() {
   Object.defineProperty(state, MIGRATION_PROGRESS, { value: null, writable: true, enumerable: false });
   Object.defineProperty(state, EVENT_IDS, { value: new Set(), writable: false, enumerable: false });
   Object.defineProperty(state, EVENT_META, { value: new Map(), writable: false, enumerable: false });
+  Object.defineProperty(state, CLAIM_ASSERTORS, { value: new Map(), writable: false, enumerable: false });
   return state;
 }
 
@@ -725,24 +1335,49 @@ function applyEvent(s, e) {
     case 'attempt.started': { const a = cloneDefinition(p.attempt, e.eventId, { outcome: 'in_progress', startedAt: e.occurredAt, evidenceRefs: [] }); s.attempts.push(a); const t = derived('tasks', 'taskId', a.taskId); t.currentAttemptId = a.attemptId; t.attemptIds.push(a.attemptId); addDerived(t, e.eventId); break; }
     case 'attempt.reported': { const a = derived('attempts', 'attemptId', p.attemptId); Object.assign(a, { outcome: p.outcome, endedAt: p.endedAt, summary: p.summary, evidenceRefs: [...p.evidenceRefs] }); if (p.failureId) a.failureId = p.failureId; addDerived(a, e.eventId); if (p.outcome === 'succeeded' && a.respondsToFailureId) { const failure = derived('failures', 'failureId', a.respondsToFailureId); failure.resolvedByAttemptId = a.attemptId; failure.resolvedByEventId = e.eventId; addDerived(failure, e.eventId); } break; }
     case 'task.started': updateTask(s, e, 'in_progress'); break;
-    case 'task.implemented': { const t = updateTask(s, e, 'implemented'); t.evidenceRefs.push(...p.deliverableEvidenceRefs); break; }
+    case 'task.implemented': { const t = updateTask(s, e, 'implemented'); pushUnique(t.evidenceRefs, p.deliverableEvidenceRefs); break; }
     case 'task.blocked': { const t = updateTask(s, e, 'blocked'); t.failureIds.push(p.failureId); t.nextAction = derived('failures', 'failureId', p.failureId).nextAction; break; }
     case 'task.failed': { const t = updateTask(s, e, 'failed'); t.failureIds.push(p.failureId); t.nextAction = derived('failures', 'failureId', p.failureId).nextAction; break; }
-    case 'task.completed': { const t = updateTask(s, e, 'completed'); t.verification = 'passed'; t.evidenceRefs.push(...p.criterionEvidenceRefs); delete t.currentAttemptId; break; }
+    case 'task.completed': { const t = updateTask(s, e, 'completed'); pushUnique(t.evidenceRefs, p.criterionEvidenceRefs); delete t.currentAttemptId; break; }
     case 'task.abandoned': { const t = updateTask(s, e, 'abandoned'); delete t.currentAttemptId; break; }
     case 'task.reopened': { const t = updateTask(s, e, 'planned'); delete t.currentAttemptId; break; }
-    case 'evidence.recorded': { const evidence = cloneDefinition(p.evidence, e.eventId); s.evidence.push(evidence); s.sourceRefs.push(...p.evidence.sourceRefs.filter((ref) => !s.sourceRefs.some((known) => known.path === ref.path))); for (const c of s.criteria.filter((item) => item.criterionId === evidence.subjectId)) { c.evidenceRefs.push(evidence.evidenceId); c.verification = evidence.outcome === 'passed' ? 'passed' : evidence.outcome === 'failed' ? 'failed' : 'inconclusive'; addDerived(c, e.eventId); } break; }
+    case 'evidence.recorded': { const evidence = cloneDefinition(p.evidence, e.eventId); s.evidence.push(evidence); s.sourceRefs.push(...p.evidence.sourceRefs.filter((ref) => !s.sourceRefs.some((known) => known.path === ref.path))); for (const c of s.criteria.filter((item) => item.criterionId === evidence.subjectId)) { c.evidenceRefs.push(evidence.evidenceId); addDerived(c, e.eventId); } break; }
     case 'failure.recorded': s.failures.push(cloneDefinition(p.failure, e.eventId)); break;
-    case 'feedback.satisfied': case 'feedback.dissatisfied': case 'feedback.rejected': case 'feedback.correction': { if (p.feedback.supersedesFeedbackId) { const old = derived('feedback', 'feedbackId', p.feedback.supersedesFeedbackId); old.lifecycle = 'superseded'; addDerived(old, e.eventId); } const f = cloneDefinition(p.feedback, e.eventId, { lifecycle: 'active' }); s.feedback.push(f); const task = s.tasks.find((t) => t.taskId === f.subjectId); if (task) { task.acceptance = f.acceptanceEffect === 'accept' ? 'accepted' : f.acceptanceEffect === 'reject' ? 'rejected' : 'pending'; task.feedbackIds.push(f.feedbackId); if (f.nextAction) task.nextAction = f.nextAction; addDerived(task, e.eventId); } const goal = s.goals.find((g) => g.goalId === f.subjectId); if (goal) { goal.acceptance = f.acceptanceEffect === 'accept' ? 'accepted' : f.acceptanceEffect === 'reject' ? 'rejected' : 'pending'; if (f.nextAction) goal.nextAction = f.nextAction; addDerived(goal, e.eventId); } break; }
-    case 'claim.asserted': { const c = cloneDefinition(p.claim, e.eventId, { lifecycle: 'active', claimKey: claimKey(p.claim), evidenceRefs: [...p.evidenceRefs] }); s.claims.push(c); recomputeContradictions(s, e.eventId); break; }
-    case 'claim.verified': { const c = derived('claims', 'claimId', p.claimId); c.evidenceRefs.push(...p.evidenceRefs); addDerived(c, e.eventId); break; }
-    case 'claim.disputed': { for (const claimId of p.claimIds) { const c = derived('claims', 'claimId', claimId); c.lifecycle = 'contested'; addDerived(c, e.eventId); } const ids = [...p.claimIds].sort(); s.contradictions.push({ contradictionId: contradictionId(ids), claimKey: 'manual', claimIds: ids, state: 'contested', derivedFromEventIds: [e.eventId] }); break; }
-    case 'claim.superseded': { const c = derived('claims', 'claimId', p.claimId); c.lifecycle = 'superseded'; addDerived(c, e.eventId); recomputeContradictions(s, e.eventId); break; }
-    case 'claim.retracted': { const c = derived('claims', 'claimId', p.claimId); c.lifecycle = 'retracted'; addDerived(c, e.eventId); recomputeContradictions(s, e.eventId); break; }
+    case 'feedback.satisfied': case 'feedback.dissatisfied': case 'feedback.rejected': case 'feedback.correction': { if (p.feedback.supersedesFeedbackId) { const old = derived('feedback', 'feedbackId', p.feedback.supersedesFeedbackId); old.lifecycle = 'superseded'; addDerived(old, e.eventId); } const f = cloneDefinition(p.feedback, e.eventId, { lifecycle: 'active' }); s.feedback.push(f); const task = s.tasks.find((t) => t.taskId === f.subjectId); if (task) { task.feedbackIds.push(f.feedbackId); if (f.nextAction) task.nextAction = f.nextAction; addDerived(task, e.eventId); } const goal = s.goals.find((g) => g.goalId === f.subjectId); if (goal) { if (f.nextAction) goal.nextAction = f.nextAction; addDerived(goal, e.eventId); } break; }
+    case 'claim.asserted': { const c = cloneDefinition(p.claim, e.eventId, { lifecycle: 'active', claimKey: claimKey(p.claim), evidenceRefs: [...p.evidenceRefs] }); s.claims.push(c); s[CLAIM_ASSERTORS].set(c.claimId, structuredClone(e.actor)); recomputeAutomaticContradictions(s, e.eventId); break; }
+    case 'claim.verified': { const c = derived('claims', 'claimId', p.claimId); pushUnique(c.evidenceRefs, p.evidenceRefs); addDerived(c, e.eventId); break; }
+    case 'claim.disputed': {
+      const ids = [...p.claimIds].sort();
+      const idValue = contradictionId(ids);
+      for (const claimId of ids) {
+        const c = derived('claims', 'claimId', claimId);
+        c.lifecycle = 'contested';
+        c.contradictionId = idValue;
+        addDerived(c, e.eventId);
+      }
+      let contradiction = s.contradictions.find((item) => item.contradictionId === idValue);
+      if (!contradiction) {
+        contradiction = {
+          contradictionId: idValue, claimKey: derived('claims', 'claimId', ids[0]).claimKey,
+          claimIds: ids, state: 'contested',
+          reason: p.reason, evidenceRefs: [...p.evidenceRefs], derivedFromEventIds: [e.eventId],
+        };
+        s.contradictions.push(contradiction);
+      } else {
+        contradiction.state = 'contested';
+        delete contradiction.resolvedByEventId;
+        contradiction.reason = p.reason;
+        contradiction.evidenceRefs = [...new Set([...(contradiction.evidenceRefs ?? []), ...p.evidenceRefs])];
+        addDerived(contradiction, e.eventId);
+      }
+      break;
+    }
+    case 'claim.superseded': { const c = derived('claims', 'claimId', p.claimId); c.lifecycle = 'superseded'; addDerived(c, e.eventId); recomputeAutomaticContradictions(s, e.eventId); resolveManualContradictions(s, c.claimId, e.eventId); break; }
+    case 'claim.retracted': { const c = derived('claims', 'claimId', p.claimId); c.lifecycle = 'retracted'; addDerived(c, e.eventId); recomputeAutomaticContradictions(s, e.eventId); resolveManualContradictions(s, c.claimId, e.eventId); break; }
     case 'handoff.assigned': s.handoffs.push(cloneDefinition(p.handoff, e.eventId, { state: 'assigned', evidenceRefs: [] })); break;
     case 'handoff.reported': { const h = derived('handoffs', 'handoffId', p.report.handoffId); h.state = 'reported'; h.report = structuredClone(p.report); addDerived(h, e.eventId); break; }
-    case 'handoff.accepted': case 'handoff.rejected': { const h = derived('handoffs', 'handoffId', p.handoffId); h.state = e.eventType.split('.')[1]; h.decisionReason = p.reason; h.evidenceRefs.push(...p.evidenceRefs); addDerived(h, e.eventId); break; }
-    case 'handoff.cancelled': { const h = derived('handoffs', 'handoffId', p.handoffId); h.state = 'cancelled'; h.decisionReason = p.reason; h.evidenceRefs.push(...p.evidenceRefs); addDerived(h, e.eventId); break; }
+    case 'handoff.accepted': case 'handoff.rejected': { const h = derived('handoffs', 'handoffId', p.handoffId); h.state = e.eventType.split('.')[1]; h.decisionReason = p.reason; pushUnique(h.evidenceRefs, p.evidenceRefs); addDerived(h, e.eventId); break; }
+    case 'handoff.cancelled': { const h = derived('handoffs', 'handoffId', p.handoffId); h.state = 'cancelled'; h.decisionReason = p.reason; pushUnique(h.evidenceRefs, p.evidenceRefs); addDerived(h, e.eventId); break; }
     case 'lesson.recorded': s.lessons.push(cloneDefinition(p.lesson, e.eventId)); break;
     case 'decision.recorded': s.decisions.push(cloneDefinition(p.decision, e.eventId)); break;
     case 'decision.revised': replaceDefinition(derived('decisions', 'decisionId', p.decision.decisionId), p.decision, e.eventId, DECISION_DEFINITION_KEYS); break;
@@ -753,18 +1388,83 @@ function applyEvent(s, e) {
 }
 
 function updateTask(s, e, execution) { const t = entity(s, 'tasks', 'taskId', e.subject.id, 'task'); t.execution = execution; addDerived(t, e.eventId); return t; }
-function recomputeContradictions(s, eventId) { const groups = new Map(); for (const c of s.claims.filter((item) => ['active', 'contested'].includes(item.lifecycle))) { const bucket = `${c.claimKey}\0${c.cardinality === 'many' ? c.valueKey : ''}`; if (!groups.has(bucket)) groups.set(bucket, []); groups.get(bucket).push(c); } for (const claims of groups.values()) { const values = new Set(claims.map((c) => canonicalV2(c.value))); if (values.size > 1) { const ids = claims.map((c) => c.claimId).sort(); const idValue = contradictionId(ids); let contradiction = s.contradictions.find((item) => item.contradictionId === idValue); if (!contradiction) { contradiction = { contradictionId: idValue, claimKey: claims[0].claimKey, claimIds: ids, state: 'contested', derivedFromEventIds: [eventId] }; s.contradictions.push(contradiction); } for (const c of claims) { c.lifecycle = 'contested'; c.contradictionId = idValue; } } } for (const contradiction of s.contradictions.filter((item) => item.state === 'contested')) { const active = contradiction.claimIds.map((idValue) => s.claims.find((c) => c.claimId === idValue)).filter((c) => c && ['active', 'contested'].includes(c.lifecycle)); if (new Set(active.map((c) => canonicalV2(c.value))).size <= 1) { contradiction.state = 'resolved'; contradiction.resolvedByEventId = eventId; addDerived(contradiction, eventId); for (const c of active) { c.lifecycle = 'active'; delete c.contradictionId; } } } }
+function recomputeAutomaticContradictions(s, eventId) {
+  const groups = new Map();
+  for (const claim of s.claims.filter((item) => ['active', 'contested'].includes(item.lifecycle))) {
+    const bucket = `${claim.claimKey}\0${claim.cardinality === 'many' ? claim.valueKey : ''}`;
+    if (!groups.has(bucket)) groups.set(bucket, []);
+    groups.get(bucket).push(claim);
+  }
+  for (const claims of groups.values()) {
+    if (new Set(claims.map((claim) => canonicalV2(claim.value))).size <= 1) continue;
+    const ids = claims.map((claim) => claim.claimId).sort();
+    const idValue = contradictionId(ids);
+    let contradiction = s.contradictions.find((item) => item.contradictionId === idValue);
+    if (!contradiction) {
+      contradiction = {
+        contradictionId: idValue, claimKey: claims[0].claimKey, claimIds: ids,
+        state: 'contested', derivedFromEventIds: [eventId],
+      };
+      s.contradictions.push(contradiction);
+    }
+    for (const claim of claims) {
+      claim.lifecycle = 'contested';
+      claim.contradictionId = idValue;
+    }
+  }
+  for (const contradiction of s.contradictions.filter((item) => item.state === 'contested' && item.reason === undefined)) {
+    const active = contradiction.claimIds
+      .map((idValue) => s.claims.find((claim) => claim.claimId === idValue))
+      .filter((claim) => claim && ['active', 'contested'].includes(claim.lifecycle));
+    if (new Set(active.map((claim) => canonicalV2(claim.value))).size > 1) continue;
+    contradiction.state = 'resolved';
+    contradiction.resolvedByEventId = eventId;
+    addDerived(contradiction, eventId);
+    for (const claim of active) {
+      claim.lifecycle = 'active';
+      if (claim.contradictionId === contradiction.contradictionId) delete claim.contradictionId;
+    }
+  }
+}
+
+function resolveManualContradictions(s, claimId, eventId) {
+  for (const contradiction of s.contradictions.filter((item) => (
+    item.state === 'contested' && item.reason !== undefined && item.claimIds.includes(claimId)
+  ))) {
+    const members = contradiction.claimIds
+      .map((idValue) => s.claims.find((claim) => claim.claimId === idValue))
+      .filter(Boolean);
+    const active = members.filter((claim) => ['active', 'contested'].includes(claim.lifecycle));
+    if (active.length > 1) continue;
+    contradiction.state = 'resolved';
+    contradiction.resolvedByEventId = eventId;
+    addDerived(contradiction, eventId);
+    for (const claim of members) {
+      if (claim.lifecycle === 'contested') claim.lifecycle = 'active';
+      if (claim.contradictionId === contradiction.contradictionId) delete claim.contradictionId;
+    }
+  }
+}
 
 export function foldV2(events) {
   const state = emptyProjectState();
   let previous = ZERO_HASH;
-  events.forEach((event, index) => {
-    validateEnvelope(event, index, previous);
+  events.forEach((candidate, index) => {
+    const event = validatedEnvelopeSnapshot(candidate, index, previous);
     if (state[EVENT_IDS].has(event.eventId)) throw new MemoryError('history contains a duplicate eventId', 3);
     validateTransition(event, state, { replay: true });
     REDUCER_HANDLERS[event.eventType](state, event);
+    recomputeProjectionTruthAxes(state, event.eventId);
+    assertProjectionCollectionBounds(state);
     state[EVENT_IDS].add(event.eventId);
-    state[EVENT_META].set(event.eventId, { sequence: event.sequence, recordedAt: event.recordedAt, occurredAt: event.occurredAt });
+    state[EVENT_META].set(event.eventId, {
+      sequence: event.sequence,
+      eventType: event.eventType,
+      actor: structuredClone(event.actor),
+      subject: structuredClone(event.subject),
+      recordedAt: event.recordedAt,
+      occurredAt: event.occurredAt,
+    });
     state.generatedFrom = { epochId: event.epochId, sequence: event.sequence, eventHash: event.eventHash };
     state.projectedAt = event.recordedAt;
     state.workspaceAtLastEvent = structuredClone(event.workspaceAtRecord);
@@ -773,23 +1473,30 @@ export function foldV2(events) {
   return sortState(state);
 }
 
-export function validateEnvelope(event, index, previousHash) {
+function validatedEnvelopeSnapshot(candidate, index, previousHash) {
+  const event = snapshotCallerValue(candidate, `history event ${index + 1}`, 3);
   const fields = ['schemaVersion', 'epochId', 'sequence', 'eventId', 'eventType', 'recordedAt', 'occurredAt', 'actor', 'subject', 'goalId', 'taskId', 'supersedes', 'contradicts', 'evidenceRefs', 'sensitivity', 'payload', 'workspaceAtRecord', 'previousEventHash', 'eventHash'];
   exact(event, fields, fields.filter((field) => !['goalId', 'taskId'].includes(field)), `history event ${index + 1}`);
   if (event.schemaVersion !== 2 || event.sequence !== index + 1) throw new MemoryError(`history event ${index + 1} version or sequence mismatch`, 3);
   id(event.epochId, 'epochId'); id(event.eventId, 'eventId'); timestamp(event.recordedAt, 'recordedAt'); workspace(event.workspaceAtRecord, 'workspaceAtRecord');
   if (Date.parse(event.occurredAt) > Date.parse(event.recordedAt) + 300_000) throw new MemoryError('occurredAt is more than five minutes in the future');
   if (event.previousEventHash !== previousHash || !HASH.test(event.eventHash)) throw new MemoryError('history hash chain mismatch', 3);
-  validateDraftShape(Object.fromEntries(fields.filter((field) => ['eventType', 'occurredAt', 'actor', 'subject', 'goalId', 'taskId', 'supersedes', 'contradicts', 'evidenceRefs', 'sensitivity', 'payload'].includes(field) && event[field] !== undefined).map((field) => [field, event[field]])));
+  validateDraftSnapshot(Object.fromEntries(fields.filter((field) => ['eventType', 'occurredAt', 'actor', 'subject', 'goalId', 'taskId', 'supersedes', 'contradicts', 'evidenceRefs', 'sensitivity', 'payload'].includes(field) && event[field] !== undefined).map((field) => [field, event[field]])));
   const material = { ...event }; delete material.eventHash;
   if (sha256(canonicalV2(material)) !== event.eventHash) throw new MemoryError('history event hash mismatch', 3);
+  return freezeSnapshot(event);
+}
+
+export function validateEnvelope(event, index, previousHash) {
+  validatedEnvelopeSnapshot(event, index, previousHash);
 }
 
 export function buildEnvelope(draft, { epochId, sequence, recordedAt, workspaceAtRecord, previousEventHash }) {
   const valid = validateDraftShape(draft);
   if (Date.parse(valid.occurredAt) > Date.parse(recordedAt) + 300_000) throw new MemoryError('occurredAt is more than five minutes in the future');
   const eventId = `event-${epochId.slice(6, 30)}-${String(sequence).padStart(6, '0')}`;
-  const material = { schemaVersion: 2, epochId, sequence, eventId, ...valid, recordedAt, workspaceAtRecord, previousEventHash };
+  const envelopeDraft = structuredClone(valid);
+  const material = { schemaVersion: 2, epochId, sequence, eventId, ...envelopeDraft, recordedAt, workspaceAtRecord, previousEventHash };
   const ordered = { schemaVersion: material.schemaVersion, epochId: material.epochId, sequence: material.sequence, eventId: material.eventId, eventType: material.eventType, recordedAt: material.recordedAt, occurredAt: material.occurredAt, actor: material.actor, subject: material.subject, ...(material.goalId ? { goalId: material.goalId } : {}), ...(material.taskId ? { taskId: material.taskId } : {}), supersedes: material.supersedes, contradicts: material.contradicts, evidenceRefs: material.evidenceRefs, sensitivity: material.sensitivity, payload: material.payload, workspaceAtRecord: material.workspaceAtRecord, previousEventHash: material.previousEventHash };
   return { ...ordered, eventHash: sha256(canonicalV2(ordered)) };
 }

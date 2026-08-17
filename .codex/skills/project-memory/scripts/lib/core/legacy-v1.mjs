@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
   existsSync,
   fstatSync,
   fsyncSync,
   ftruncateSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -22,6 +23,8 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { gitAdminTopology, readOwnedFileBounded } from './store.mjs';
 
 const MAX_SNAPSHOT_BYTES = 64 * 1024;
 const MAX_HISTORY_BYTES = 8 * 1024 * 1024;
@@ -39,7 +42,61 @@ const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const skillRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const templatePath = path.join(skillRoot, 'assets', 'snapshot-v1.template.json');
 
-class MemoryError extends Error {}
+class MemoryError extends Error {
+  constructor(message, exitCode = 1) {
+    super(message);
+    this.exitCode = exitCode;
+  }
+}
+
+function publicOptions(options, allowed, label) {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new MemoryError(`${label} options are invalid`, 3);
+  }
+  let prototype;
+  let keys;
+  try {
+    prototype = Object.getPrototypeOf(options);
+    keys = Reflect.ownKeys(options);
+  } catch {
+    throw new MemoryError(`${label} options are invalid`, 3);
+  }
+  if ((prototype !== Object.prototype && prototype !== null)
+    || keys.some((key) => typeof key !== 'string' || !Object.hasOwn(allowed, key))) {
+    throw new MemoryError(`${label} options are invalid`, 3);
+  }
+  const verified = Object.create(null);
+  try {
+    for (const [key, type] of Object.entries(allowed)) {
+      if (!keys.includes(key)) continue;
+      const value = options[key];
+      if (value !== undefined && typeof value !== type) throw new MemoryError(`${label} options are invalid`, 3);
+      verified[key] = value;
+    }
+  } catch {
+    throw new MemoryError(`${label} options are invalid`, 3);
+  }
+  return verified;
+}
+
+function testBarrier(point, details) {
+  if (process.env.NODE_ENV !== 'test' || process.env.PROJECT_MEMORY_TEST_BARRIER_POINT !== point) return;
+  const directory = process.env.PROJECT_MEMORY_TEST_BARRIER_DIR;
+  if (!directory || !existsSync(directory)) throw new MemoryError('test race barrier is unavailable', 3);
+  const ready = path.join(directory, 'ready.json');
+  const release = path.join(directory, 'release');
+  try {
+    writeFileSync(ready, `${JSON.stringify({ point, ...details })}\n`, { flag: 'wx', mode: 0o600 });
+  } catch {
+    throw new MemoryError('test race barrier is unavailable', 3);
+  }
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + 15_000;
+  while (!existsSync(release)) {
+    if (Date.now() >= deadline) throw new MemoryError('test race barrier timed out', 3);
+    Atomics.wait(sleeper, 0, 0, 10);
+  }
+}
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
@@ -139,23 +196,24 @@ function resolveRepositoryRoot(candidate, explicit) {
   return topReal;
 }
 
-function resolveGitPath(root, value) {
-  const absolute = path.isAbsolute(value) ? path.normalize(value) : path.resolve(root, value);
+function safeGitTopology(root) {
   try {
-    return realpathSync.native(absolute);
+    return gitAdminTopology(root);
   } catch {
-    throw new MemoryError('Git metadata path is unavailable');
+    throw new MemoryError('Git administration or lock topology is unsafe', 3);
   }
 }
 
 function isLinkedWorktree(root) {
-  const gitDir = gitText(root, ['rev-parse', '--git-dir']);
-  const commonDir = gitText(root, ['rev-parse', '--git-common-dir']);
-  if (!gitDir || !commonDir) throw new MemoryError('unable to inspect Git worktree metadata');
-  return path.normalize(resolveGitPath(root, gitDir)) !== path.normalize(resolveGitPath(root, commonDir));
+  return safeGitTopology(root).linkedWorktree;
 }
 
 function assertMutationAllowed(root) {
+  const migrationMarker = path.join(root, '.codex', 'project-memory', 'MIGRATION.v1-to-v2.json');
+  assertStorePathSafe(root, migrationMarker);
+  if (assertSingleLinkRegularFile(migrationMarker, 'MIGRATION.v1-to-v2.json')) {
+    throw new MemoryError('project memory mutation is blocked by interrupted migration');
+  }
   if (isLinkedWorktree(root)) {
     throw new MemoryError('mutating project memory is refused in linked worktrees');
   }
@@ -385,11 +443,11 @@ function assertSingleLinkRegularFile(file, label) {
   if (!existsSync(file)) return null;
   let details;
   try {
-    details = lstatSync(file);
+    details = lstatSync(file, { bigint: true });
   } catch {
     throw new MemoryError(`${label} metadata is unreadable`);
   }
-  if (!details.isFile() || details.nlink !== 1) {
+  if (!details.isFile() || details.nlink !== 1n) {
     throw new MemoryError(`${label} must be a regular file with exactly one hard link`);
   }
   return details;
@@ -399,16 +457,16 @@ function assertOpenFileOwned(file, fd, label) {
   let pathDetails;
   let openDetails;
   try {
-    pathDetails = lstatSync(file);
-    openDetails = fstatSync(fd);
+    pathDetails = lstatSync(file, { bigint: true });
+    openDetails = fstatSync(fd, { bigint: true });
   } catch {
     throw new MemoryError(`${label} ownership is unreadable`);
   }
   if (
     !pathDetails.isFile()
     || !openDetails.isFile()
-    || pathDetails.nlink !== 1
-    || openDetails.nlink !== 1
+    || pathDetails.nlink !== 1n
+    || openDetails.nlink !== 1n
     || pathDetails.dev !== openDetails.dev
     || pathDetails.ino !== openDetails.ino
   ) throw new MemoryError(`${label} must be an owned regular file with exactly one hard link`);
@@ -421,6 +479,73 @@ function assertSameSingleLinkFile(file, expected, label) {
     throw new MemoryError(`${label} ownership changed`);
   }
   return details;
+}
+
+function retainedIdentity(retained) {
+  return typeof retained === 'number' ? fstatSync(retained, { bigint: true }) : retained;
+}
+
+function pathOwnsRetained(file, retained, { directory = false, expectedLinks } = {}) {
+  try {
+    if (typeof expectedLinks !== 'bigint' || expectedLinks < 1n) return false;
+    const byPath = lstatSync(file, { bigint: true });
+    const identity = retainedIdentity(retained);
+    const typeMatches = directory
+      ? byPath.isDirectory() && identity.isDirectory()
+      : byPath.isFile() && identity.isFile();
+    return typeMatches && byPath.nlink === expectedLinks
+      && byPath.dev === identity.dev && byPath.ino === identity.ino;
+  } catch {
+    return false;
+  }
+}
+
+function assertRetainedPath(file, retained, label, options) {
+  if (!pathOwnsRetained(file, retained, options)) throw new MemoryError(`${label} ownership changed`, 3);
+  return retainedIdentity(retained);
+}
+
+// Recovery only: extra aliases must survive, so restoring the prior inode cannot use
+// its observed link count as cleanup authority. Every destructive caller uses expectedLinks.
+function assertRetainedIdentity(file, retained, label) {
+  try {
+    const byPath = lstatSync(file, { bigint: true });
+    const identity = retainedIdentity(retained);
+    if (!byPath.isFile() || !identity.isFile()
+      || byPath.dev !== identity.dev || byPath.ino !== identity.ino) {
+      throw new MemoryError(`${label} ownership changed`, 3);
+    }
+    return byPath;
+  } catch (error) {
+    if (error instanceof MemoryError) throw error;
+    throw new MemoryError(`${label} ownership changed`, 3);
+  }
+}
+
+function retireOwnedPath(file, retained, label, { directory = false, barrierPoint, expectedLinks } = {}) {
+  assertRetainedPath(file, retained, label, { directory, expectedLinks });
+  if (barrierPoint) testBarrier(barrierPoint, { target: file });
+  const retired = `${file}.retired-${process.pid}-${randomUUID()}`;
+  try {
+    renameSync(file, retired);
+  } catch {
+    throw new MemoryError(`${label} cleanup failed`, 3);
+  }
+  if (!pathOwnsRetained(retired, retained, { directory, expectedLinks })) {
+    try {
+      if (!existsSync(file)) renameSync(retired, file);
+    } catch {
+      // Preserve a substituted path at one of the two names; never remove it speculatively.
+    }
+    throw new MemoryError(`${label} ownership changed`, 3);
+  }
+  try {
+    if (directory) throw new MemoryError(`${label} directory cleanup is unsupported`, 3);
+    unlinkSync(retired);
+  } catch (error) {
+    if (error instanceof MemoryError) throw error;
+    throw new MemoryError(`${label} cleanup failed`, 3);
+  }
 }
 
 function assertStorePathSafe(root, target) {
@@ -638,8 +763,16 @@ function hashWorkspaceTarget(root, repoPath, budget) {
   return { material: digest.digest('hex'), partial };
 }
 
-function getWorkspace(root) {
-  const result = gitSpawn(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], {
+function getWorkspace(root, { capturedAt = new Date().toISOString(), git } = {}) {
+  const invokeGit = git
+    ? (args, options = {}) => git(root, [...args], { ...options })
+    : (args, options = {}) => gitSpawn(root, args, options);
+  const gitValue = (args, fallback = '') => {
+    const result = invokeGit(args);
+    if (result?.status !== 0 || result?.error) return fallback;
+    return (result?.stdout ?? '').trim();
+  };
+  const result = invokeGit(['status', '--porcelain=v1', '-z', '--untracked-files=all'], {
     maxBuffer: MAX_STATUS_BYTES,
   });
   let partial = Boolean(result.error) || result.status !== 0;
@@ -670,42 +803,18 @@ function getWorkspace(root) {
   }
   if (partial) material.push('FINGERPRINT_PARTIAL');
   return {
-    head: gitText(root, ['rev-parse', 'HEAD'], 'unavailable'),
-    branch: gitText(root, ['branch', '--show-current'], 'unavailable') || 'detached',
+    head: gitValue(['rev-parse', 'HEAD'], 'unavailable'),
+    branch: gitValue(['branch', '--show-current'], 'unavailable') || 'detached',
     dirty: entries.length > 0 || partial,
     statusFingerprint: sha256(material.join('\0')),
     fingerprintPartial: partial,
-    capturedAt: new Date().toISOString(),
+    capturedAt,
   };
 }
 
 function readBufferBounded(file, maxBytes, label) {
   if (!file) throw new MemoryError('--file requires a path');
-  let fd;
-  try {
-    fd = openSync(file, 'r');
-  } catch {
-    throw new MemoryError(`${label} is unavailable`);
-  }
-  const chunks = [];
-  const buffer = Buffer.alloc(32 * 1024);
-  let total = 0;
-  try {
-    if (fstatSync(fd).size > maxBytes) throw new MemoryError(`${label} exceeds the size limit`);
-    while (true) {
-      const count = readSync(fd, buffer, 0, buffer.length, null);
-      if (count === 0) break;
-      total += count;
-      if (total > maxBytes) throw new MemoryError(`${label} exceeds the size limit`);
-      chunks.push(Buffer.from(buffer.subarray(0, count)));
-    }
-    return Buffer.concat(chunks);
-  } catch (error) {
-    if (error instanceof MemoryError) throw error;
-    throw new MemoryError(`${label} is unreadable`);
-  } finally {
-    closeSync(fd);
-  }
+  return readOwnedFileBounded(file, maxBytes, label);
 }
 
 function readBoundedFile(file, maxBytes, label) {
@@ -810,17 +919,17 @@ function loadJournal(root, { allowEmpty = false } = {}) {
   return { files, current, ...history, projection: projectionState(files.current, current) };
 }
 
-function acquireLock(lockPath) {
-  try {
-    mkdirSync(path.dirname(lockPath), { recursive: true });
-  } catch {
-    throw new MemoryError('unable to prepare the checkpoint lock');
+function acquireLock(root, lockPath) {
+  const expected = safeGitTopology(root).lock;
+  if (path.relative(expected, lockPath) !== '' || path.relative(lockPath, expected) !== '') {
+    throw new MemoryError('checkpoint lock path does not match safe Git topology');
   }
   if (existsSync(lockPath)) {
     assertSingleLinkRegularFile(lockPath, 'checkpoint lock');
     throw new MemoryError('checkpoint locked by another or interrupted writer');
   }
   let fd;
+  let identity;
   try {
     fd = openSync(lockPath, 'wx', 0o600);
   } catch (error) {
@@ -831,6 +940,7 @@ function acquireLock(lockPath) {
     throw new MemoryError('unable to acquire the checkpoint lock');
   }
   try {
+    identity = fstatSync(fd, { bigint: true });
     const metadata = JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() });
     assertOpenFileOwned(lockPath, fd, 'checkpoint lock');
     writeFileSync(fd, metadata);
@@ -839,14 +949,13 @@ function acquireLock(lockPath) {
     }
     fsyncSync(fd);
   } catch {
-    let safeToRemove = false;
     try {
-      assertOpenFileOwned(lockPath, fd, 'checkpoint lock');
-      safeToRemove = true;
+      if (identity) retireOwnedPath(lockPath, fd, 'checkpoint lock', {
+        barrierPoint: 'legacy-lock-failure-cleanup', expectedLinks: 1n,
+      });
     } catch {}
     try { closeSync(fd); } catch {}
-    if (safeToRemove) try { unlinkSync(lockPath); } catch {}
-    throw new MemoryError('unable to initialize the checkpoint lock');
+    throw new MemoryError('unable to initialize the checkpoint lock', 3);
   }
   let released = false;
   return () => {
@@ -854,14 +963,13 @@ function acquireLock(lockPath) {
     released = true;
     let releaseError;
     try {
-      assertOpenFileOwned(lockPath, fd, 'checkpoint lock');
+      retireOwnedPath(lockPath, fd, 'checkpoint lock', {
+        barrierPoint: 'legacy-lock-release-cleanup', expectedLinks: 1n,
+      });
     } catch (error) {
-      releaseError = error;
+      releaseError = error instanceof MemoryError ? error : new MemoryError('unable to remove the checkpoint lock', 3);
     }
-    try { closeSync(fd); } catch {}
-    if (!releaseError) {
-      try { unlinkSync(lockPath); } catch { releaseError = new MemoryError('unable to remove the checkpoint lock'); }
-    }
+    try { closeSync(fd); } catch { releaseError ??= new MemoryError('unable to close the checkpoint lock', 3); }
     if (releaseError) throw releaseError;
   };
 }
@@ -884,7 +992,12 @@ function atomicWriteProjection(root, files, value) {
   const temporary = `${file}.tmp-${process.pid}-${Date.now()}`;
   let fd;
   let temporaryIdentity;
-  let ownsTemporary = false;
+  let previousFd;
+  let previousIdentity;
+  let backup;
+  let installed = false;
+  let renamed = false;
+  let failure;
   try {
     assertStorePathSafe(root, temporary);
     if (existsSync(temporary)) {
@@ -900,7 +1013,6 @@ function atomicWriteProjection(root, files, value) {
       }
       throw new MemoryError('unable to create the projection temporary file');
     }
-    ownsTemporary = true;
     temporaryIdentity = assertOpenFileOwned(temporary, fd, 'projection temporary file');
     const serialized = `${JSON.stringify(value)}\n`;
     if (Buffer.byteLength(serialized) > MAX_SNAPSHOT_BYTES) throw new MemoryError('CURRENT projection exceeds the size limit');
@@ -908,23 +1020,101 @@ function atomicWriteProjection(root, files, value) {
     writeFileSync(fd, serialized, 'utf8');
     fsyncSync(fd);
     assertOpenFileOwned(temporary, fd, 'projection temporary file');
+    if (process.env.NODE_ENV === 'test' && process.env.PROJECT_MEMORY_TEST_FAIL_CURRENT_REPLACE === '1') {
+      throw new MemoryError('simulated locked CURRENT projection', 3);
+    }
+    assertStoreSafe(root, files);
+    try {
+      previousFd = openSync(file, 'r');
+      previousIdentity = assertOpenFileOwned(file, previousFd, 'CURRENT.json');
+      backup = `${file}.rollback-${process.pid}-${randomUUID()}`;
+      linkSync(file, backup);
+      assertRetainedPath(file, previousFd, 'CURRENT.json', { expectedLinks: 2n });
+      assertRetainedPath(backup, previousFd, 'CURRENT.json rollback link', { expectedLinks: 2n });
+      closeSync(previousFd);
+      previousFd = undefined;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+      previousFd = undefined;
+      previousIdentity = undefined;
+      backup = undefined;
+    }
+    assertOpenFileOwned(temporary, fd, 'projection temporary file');
+    testBarrier('legacy-projection-before-rename', { temporary, current: file, rollback: backup });
+    assertOpenFileOwned(temporary, fd, 'projection temporary file');
+    if (backup) {
+      assertRetainedPath(file, previousIdentity, 'CURRENT.json', { expectedLinks: 2n });
+      assertRetainedPath(backup, previousIdentity, 'CURRENT.json rollback link', { expectedLinks: 2n });
+    }
+    renameSync(temporary, file);
+    renamed = true;
+    temporaryIdentity = assertOpenFileOwned(file, fd, 'CURRENT.json');
+    fsyncDirectory(files.store);
     closeSync(fd);
     fd = undefined;
-    if (process.env.NODE_ENV === 'test' && process.env.PROJECT_MEMORY_TEST_FAIL_CURRENT_REPLACE === '1') {
-      throw new MemoryError('simulated locked CURRENT projection');
+    if (backup) {
+      retireOwnedPath(backup, previousIdentity, 'CURRENT.json rollback link', {
+        barrierPoint: 'legacy-projection-rollback-cleanup', expectedLinks: 1n,
+      });
+      backup = undefined;
     }
-    assertSameSingleLinkFile(temporary, temporaryIdentity, 'projection temporary file');
-    assertStoreSafe(root, files);
-    renameSync(temporary, file);
-    ownsTemporary = false;
-    fsyncDirectory(files.store);
+    installed = true;
+  } catch (error) {
+    if (renamed && !installed) {
+      try {
+        let recovery;
+        if (backup) {
+          assertRetainedIdentity(backup, previousIdentity, 'CURRENT.json rollback link');
+          recovery = `${backup}.restore-${process.pid}-${randomUUID()}`;
+          assertStorePathSafe(root, recovery);
+          linkSync(backup, recovery);
+          assertRetainedIdentity(recovery, previousIdentity, 'CURRENT.json recovery link');
+        }
+        const installedRetained = fd ?? temporaryIdentity;
+        if (installedRetained && pathOwnsRetained(file, installedRetained, { expectedLinks: 1n })) {
+          if (existsSync(temporary)) throw new MemoryError('projection rollback path is occupied', 3);
+          renameSync(file, temporary);
+          assertRetainedPath(temporary, installedRetained, 'projection rollback temporary', { expectedLinks: 1n });
+        } else if (existsSync(file)) {
+          const quarantine = `${file}.quarantine-${process.pid}-${randomUUID()}`;
+          assertStorePathSafe(root, quarantine);
+          renameSync(file, quarantine);
+        }
+        renamed = false;
+        if (recovery) {
+          assertRetainedIdentity(recovery, previousIdentity, 'CURRENT.json recovery link');
+          renameSync(recovery, file);
+          assertRetainedIdentity(file, previousIdentity, 'CURRENT.json');
+        } else if (existsSync(file)) {
+          throw new MemoryError('CURRENT projection rollback failed', 3);
+        }
+        fsyncDirectory(files.store);
+      } catch {
+        error = new MemoryError('unable to preserve prior CURRENT projection', 3);
+      }
+    }
+    failure = error instanceof MemoryError && error.exitCode === 3
+      ? error
+      : new MemoryError('unable to install CURRENT projection', 3);
   } finally {
-    if (fd !== undefined) closeSync(fd);
-    if (ownsTemporary && existsSync(temporary)) {
-      assertSameSingleLinkFile(temporary, temporaryIdentity, 'projection temporary file');
-      unlinkSync(temporary);
+    if (backup && previousIdentity) {
+      const expectedLinks = renamed ? 1n : 2n;
+      if (pathOwnsRetained(backup, previousIdentity, { expectedLinks })) {
+        try { retireOwnedPath(backup, previousIdentity, 'CURRENT.json rollback link', { expectedLinks }); } catch { failure ??= new MemoryError('CURRENT projection rollback-link cleanup failed', 3); }
+      }
     }
+    const temporaryRetained = fd ?? temporaryIdentity;
+    if (!installed && temporaryRetained && pathOwnsRetained(temporary, temporaryRetained, { expectedLinks: 1n })) {
+      try {
+        retireOwnedPath(temporary, temporaryRetained, 'projection temporary file', {
+          barrierPoint: 'legacy-projection-temp-cleanup', expectedLinks: 1n,
+        });
+      } catch { failure ??= new MemoryError('projection temporary cleanup failed', 3); }
+    }
+    if (fd !== undefined) try { closeSync(fd); } catch { failure ??= new MemoryError('projection temporary could not be closed safely', 3); }
+    if (previousFd !== undefined) try { closeSync(previousFd); } catch { failure ??= new MemoryError('prior CURRENT descriptor could not be closed safely', 3); }
   }
+  if (failure) throw failure;
 }
 
 function truncatePartialTail(root, files, committedBytes) {
@@ -940,23 +1130,33 @@ function truncatePartialTail(root, files, committedBytes) {
   }
 }
 
-function appendCommittedEvent(root, files, event) {
-  assertStoreSafe(root, files);
+function appendCommittedEvent(files, event, fd, committedLength, wasMissing) {
   const file = files.history;
   const bytes = Buffer.from(`${JSON.stringify(event)}\n`, 'utf8');
   if (bytes.length > MAX_EVENT_BYTES) throw new MemoryError('history event exceeds the size limit');
-  const wasMissing = !existsSync(file);
-  const existing = wasMissing ? 0 : statSync(file).size;
-  if (existing + bytes.length > MAX_HISTORY_BYTES) throw new MemoryError('HISTORY.ndjson would exceed the total size limit');
-  const fd = openSync(file, 'a', 0o600);
+  const before = assertRetainedPath(file, fd, 'HISTORY.ndjson', { expectedLinks: 1n });
+  if (before.size !== BigInt(committedLength)) throw new MemoryError('HISTORY.ndjson committed length changed', 3);
+  if (committedLength + bytes.length > MAX_HISTORY_BYTES) throw new MemoryError('HISTORY.ndjson would exceed the total size limit', 3);
+  testBarrier('legacy-append-before-write', { history: file, committedLength });
+  const prewrite = assertRetainedPath(file, fd, 'HISTORY.ndjson', { expectedLinks: 1n });
+  if (prewrite.size !== BigInt(committedLength)) throw new MemoryError('HISTORY.ndjson committed length changed', 3);
+  let offset = 0;
   try {
-    assertOpenFileOwned(file, fd, 'HISTORY.ndjson');
-    let offset = 0;
-    while (offset < bytes.length) offset += writeSync(fd, bytes, offset, bytes.length - offset);
+    while (offset < bytes.length) {
+      const count = writeSync(fd, bytes, offset, bytes.length - offset, committedLength + offset);
+      if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - offset) {
+        throw new MemoryError('HISTORY.ndjson returned an invalid write length', 3);
+      }
+      offset += count;
+    }
     fsyncSync(fd);
-    assertOpenFileOwned(file, fd, 'HISTORY.ndjson');
-  } finally {
-    closeSync(fd);
+    const after = assertRetainedPath(file, fd, 'HISTORY.ndjson', { expectedLinks: 1n });
+    if (after.size !== BigInt(committedLength + bytes.length)) throw new MemoryError('HISTORY.ndjson committed length changed', 3);
+  } catch (error) {
+    if (offset > 0 && pathOwnsRetained(file, fd, { expectedLinks: 1n })) {
+      try { ftruncateSync(fd, committedLength); fsyncSync(fd); } catch {}
+    }
+    throw error instanceof MemoryError ? error : new MemoryError('unable to append HISTORY.ndjson', 3);
   }
   if (wasMissing) fsyncDirectory(files.store);
 }
@@ -974,16 +1174,49 @@ function prepareSnapshot(root, parsed) {
 }
 
 function recordSnapshot(root, snapshot, { refuseInitialized = false } = {}) {
+  assertMutationAllowed(root);
   const files = pathsFor(root);
   assertStoreSafe(root, files);
-  const release = acquireLock(files.lock);
+  const release = acquireLock(root, files.lock);
+  let journalFd;
+  let createdJournal = false;
+  let committedJournal = false;
   try {
+    if (process.env.NODE_ENV === 'test' && process.env.PROJECT_MEMORY_TEST_FAIL_LEGACY_AFTER_LOCK === '1') {
+      throw new MemoryError('simulated legacy post-lock failure', 3);
+    }
+    assertMutationAllowed(root);
     ensureStoreDirectory(root, files);
     if (refuseInitialized && (existsSync(files.history) || existsSync(files.current))) {
       throw new MemoryError('project memory is already initialized');
     }
+    const historyExisted = existsSync(files.history);
+    if (historyExisted) {
+      try { journalFd = openSync(files.history, 'r+'); } catch { throw new MemoryError('authoritative HISTORY.ndjson is unavailable', 3); }
+      assertOpenFileOwned(files.history, journalFd, 'HISTORY.ndjson');
+    }
     const existing = loadJournal(root, { allowEmpty: true });
-    if (existing.trailingBytes > 0) truncatePartialTail(root, files, existing.committedBytes);
+    if (historyExisted) {
+      const afterRead = assertRetainedPath(files.history, journalFd, 'HISTORY.ndjson', { expectedLinks: 1n });
+      if (afterRead.size !== BigInt(existing.committedBytes + existing.trailingBytes)) {
+        throw new MemoryError('HISTORY.ndjson identity or committed length changed', 3);
+      }
+    } else {
+      if (existsSync(files.history)) throw new MemoryError('HISTORY.ndjson appeared during checkpoint preparation', 3);
+      try { journalFd = openSync(files.history, 'wx+', 0o600); } catch { throw new MemoryError('unable to create HISTORY.ndjson', 3); }
+      createdJournal = true;
+      assertOpenFileOwned(files.history, journalFd, 'HISTORY.ndjson');
+    }
+    if (existing.trailingBytes > 0) {
+      const beforeTruncate = assertRetainedPath(files.history, journalFd, 'HISTORY.ndjson', { expectedLinks: 1n });
+      if (beforeTruncate.size !== BigInt(existing.committedBytes + existing.trailingBytes)) {
+        throw new MemoryError('HISTORY.ndjson committed length changed', 3);
+      }
+      ftruncateSync(journalFd, existing.committedBytes);
+      fsyncSync(journalFd);
+      const afterTruncate = assertRetainedPath(files.history, journalFd, 'HISTORY.ndjson', { expectedLinks: 1n });
+      if (afterTruncate.size !== BigInt(existing.committedBytes)) throw new MemoryError('HISTORY.ndjson tail truncation failed', 3);
+    }
     if (existing.current && existing.projection.state !== 'current') atomicWriteProjection(root, files, existing.current);
     const previousHash = existing.events.at(-1)?.eventHash ?? ZERO_HASH;
     const material = {
@@ -994,16 +1227,26 @@ function recordSnapshot(root, snapshot, { refuseInitialized = false } = {}) {
       snapshot,
     };
     const event = { ...material, eventHash: sha256(canonical(material)) };
-    appendCommittedEvent(root, files, event);
+    appendCommittedEvent(files, event, journalFd, existing.committedBytes, createdJournal);
+    committedJournal = true;
     try {
       atomicWriteProjection(root, files, snapshot);
     } catch {
-      throw new MemoryError(`checkpoint committed as sequence ${event.sequence}; CURRENT projection pending repair`);
+      throw new MemoryError(`checkpoint committed as sequence ${event.sequence}; CURRENT projection pending repair`, 3);
     }
     const verified = loadJournal(root);
     console.log(`checkpoint recorded: sequence=${event.sequence} event=${event.eventHash.slice(0, 12)} projection=${verified.projection.state}`);
   } finally {
-    release();
+    let failure;
+    if (createdJournal && !committedJournal && journalFd !== undefined
+      && pathOwnsRetained(files.history, journalFd, { expectedLinks: 1n })) {
+      try {
+        retireOwnedPath(files.history, journalFd, 'HISTORY.ndjson', { expectedLinks: 1n });
+      } catch { failure = new MemoryError('uncommitted HISTORY.ndjson cleanup failed', 3); }
+    }
+    if (journalFd !== undefined) try { closeSync(journalFd); } catch { failure ??= new MemoryError('HISTORY.ndjson descriptor could not be closed safely', 3); }
+    try { release(); } catch (error) { failure ??= error; }
+    if (failure) throw failure;
   }
 }
 
@@ -1098,6 +1341,125 @@ function showHistory(root, tail) {
   if (store.trailingBytes) console.log(`journal tail: ${store.trailingBytes} uncommitted byte(s), ignored until checkpoint recovery`);
 }
 
+function legacyInspectRecords(current) {
+  const records = [];
+  const add = (kind, summary, { legacyStatus, checkedAt } = {}) => {
+    const ordinal = records.length + 1;
+    const legacyId = `legacy-${kind.toLowerCase()}-${ordinal}-${sha256(canonical({ kind, summary, legacyStatus, checkedAt, ordinal })).slice(0, 12)}`;
+    records.push({ legacyId, kind, summary, ...(legacyStatus ? { legacyStatus } : {}), ...(checkedAt ? { checkedAt } : {}), freshness: 'unknown' });
+  };
+  current.stableGoals.forEach((summary) => add('stableGoal', summary));
+  current.activeWork.forEach((item) => add('activeWork', item.summary, { legacyStatus: item.status }));
+  current.decisions.forEach((item) => add('decision', item.summary, { legacyStatus: item.status }));
+  current.recentWork.forEach((item) => add('recentWork', item.summary, { legacyStatus: item.status, checkedAt: item.checkedAt }));
+  current.validationEvidence.forEach((item) => add('validationEvidence', item.name, { legacyStatus: item.status, checkedAt: item.checkedAt }));
+  current.unresolvedItems.forEach((summary) => add('unresolvedItem', summary));
+  current.nextSteps.forEach((summary) => add('nextStep', summary));
+  return { records: records.slice(0, MAX_ITEMS), truncated: records.length > MAX_ITEMS };
+}
+
+function legacySourceDrift(root, sourceRefs) {
+  return sourceRefs.map((ref) => {
+    let state = 'unknown';
+    try {
+      const absolute = assertRealPathContained(root, ref.path);
+      state = !existsSync(absolute) ? 'stale' : hashNormalizedTextFile(absolute) === ref.contentSha256 ? 'current' : 'stale';
+    } catch { state = 'unknown'; }
+    return { path: ref.path, purpose: ref.purpose, state };
+  });
+}
+
+export function readLegacyInspectInput(root) {
+  if (arguments.length > 1) throw new MemoryError('readLegacyInspectInput options are invalid', 3);
+  const store = loadJournal(root);
+  const current = store.current;
+  const { records, truncated } = legacyInspectRecords(current);
+  const allBoundaries = [...new Set([...current.implementationBoundaries, ...current.operatingRules])];
+  const boundaries = allBoundaries.slice(0, MAX_ITEMS);
+  const warnings = [{
+    warningId: 'warning-legacy-v1-untyped', severity: 'blocking', code: 'legacy_v1_untyped',
+    message: 'Legacy v1 memory has no typed final goal, task, criterion, acceptance, freshness, or handoff authority',
+  }];
+  if (truncated) warnings.push({
+    warningId: 'warning-legacy-v1-record-limit', severity: 'blocking', code: 'legacy_v1_record_limit',
+    message: 'Legacy records exceed the bounded inspect view; explicit migration is required for complete typed continuity',
+  });
+  if (allBoundaries.length > MAX_ITEMS) warnings.push({
+    warningId: 'warning-legacy-v1-boundary-limit', severity: 'blocking', code: 'legacy_v1_boundary_limit',
+    message: 'Legacy boundaries exceed the bounded inspect view; explicit migration is required before handoff',
+  });
+  if (store.projection.state !== 'current') warnings.push({
+    warningId: 'warning-legacy-v1-projection', severity: 'blocking', code: 'legacy_v1_projection',
+    message: 'Legacy CURRENT projection is not current; the validated journal remains authoritative',
+  });
+  return {
+    store: {
+      schemaVersion: 1,
+      sequence: store.events.at(-1).sequence,
+      eventHash: store.events.at(-1).eventHash,
+      journalState: 'valid',
+      projectionState: store.projection.state,
+      partialTail: store.trailingBytes > 0,
+    },
+    project: { name: current.project.name, identity: current.project.identity },
+    boundaries,
+    legacy: records,
+    recordedWorkspace: structuredClone(current.workspace),
+    sourceRefs: structuredClone(current.sourceRefs),
+    warnings,
+  };
+}
+
+const TYPED_GIT_OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+
+function renderableLegacyWorkspace(workspace) {
+  const rendered = structuredClone(workspace);
+  const unrepresentable = rendered.head !== 'unavailable' && !TYPED_GIT_OBJECT_ID.test(rendered.head);
+  if (unrepresentable) rendered.head = 'unavailable';
+  return { rendered, unrepresentable };
+}
+
+export function renderLegacyInspectV1(root, options = {}) {
+  if (arguments.length > 2) throw new MemoryError('renderLegacyInspectV1 options are invalid', 3);
+  const verifiedOptions = publicOptions(options, { clock: 'function', git: 'function' }, 'renderLegacyInspectV1');
+  const { clock = () => new Date(), git } = verifiedOptions;
+  const input = readLegacyInspectInput(root);
+  const now = clock();
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new MemoryError('legacy inspect clock is invalid');
+  const generatedAt = now.toISOString();
+  const live = getWorkspace(root, { capturedAt: generatedAt, git });
+  const recordedWorkspace = renderableLegacyWorkspace(input.recordedWorkspace);
+  const currentWorkspace = renderableLegacyWorkspace(live);
+  const warnings = structuredClone(input.warnings);
+  if (recordedWorkspace.unrepresentable || currentWorkspace.unrepresentable) {
+    const warning = {
+      warningId: 'warning-legacy-v1-projection', severity: 'blocking', code: 'legacy_v1_projection',
+      message: 'A legacy projection fact was unrepresentable; the validated journal remains authoritative',
+    };
+    const existing = warnings.findIndex((item) => item.code === warning.code);
+    if (existing === -1) warnings.push(warning);
+    else warnings[existing] = warning;
+  }
+  return {
+    inspectVersion: 1,
+    view: 'legacy-v1',
+    generatedAt,
+    store: input.store,
+    project: input.project,
+    boundaries: input.boundaries,
+    legacy: input.legacy,
+    workspaceDrift: {
+      recorded: recordedWorkspace.rendered,
+      current: currentWorkspace.rendered,
+      headDrift: input.recordedWorkspace.head !== live.head,
+      statusDrift: input.recordedWorkspace.statusFingerprint !== live.statusFingerprint,
+      fingerprintState: input.recordedWorkspace.fingerprintPartial || live.fingerprintPartial ? 'partial' : 'full',
+    },
+    sourceDrift: legacySourceDrift(root, input.sourceRefs),
+    warnings,
+  };
+}
+
 function printSnapshotTemplate() {
   const raw = readBoundedFile(templatePath, MAX_SNAPSHOT_BYTES, 'snapshot template');
   let parsed;
@@ -1167,7 +1529,7 @@ function main() {
     if (args.positionals.length || !args.inputMode || args.inputCount !== 1 || args.tail !== 10) {
       throw new MemoryError('checkpoint requires exactly one of --stdin or --file');
     }
-    if (!args.dryRun) assertMutationAllowed(root);
+    assertMutationAllowed(root);
     const raw = args.inputMode === 'file'
       ? readBoundedFile(args.inputFile, MAX_SNAPSHOT_BYTES, 'snapshot input')
       : readBoundedStdin();
@@ -1198,6 +1560,6 @@ export function runV1() {
   } catch (error) {
     const message = error instanceof MemoryError ? error.message : 'unexpected helper failure';
     console.error(`project-memory: ERROR: ${message}`);
-    process.exitCode = 1;
+    process.exitCode = error instanceof MemoryError ? error.exitCode : 1;
   }
 }
