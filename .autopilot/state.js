@@ -20,7 +20,7 @@ window.STATE =
     }
   ],
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T19:45:22.8322217+03:00",
+  "updatedAt": "2026-08-17T19:49:28.219+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
@@ -28,8 +28,8 @@ window.STATE =
     { "id": "briefing",  "status": "skipped", "startedAt": "2026-08-15T21:31:08+03:00", "finishedAt": "2026-08-15T21:47:33+03:00", "note": "вопросов не потребовалось" },
     { "id": "spec",      "status": "done", "startedAt": "2026-08-15T21:47:33+03:00", "finishedAt": "2026-08-15T22:23:37+03:00" },
     { "id": "plan",      "status": "done", "startedAt": "2026-08-15T22:23:37+03:00", "finishedAt": "2026-08-15T22:36:27+03:00", "note": "18 записей, 17 волн; D30: failed T00P → T00Q Git-first gate → blocked T02A review → T01Z → T02/T03 → T04 → T05 → T06" },
-    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 done, 7 failed preserved; T00Q pending; T02A remains uncommitted review blocked by T00Q; T00P/T03/T04 bytes remain unaccepted candidate input" },
-    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T00P terminal after repairs 2/2; T02A review paused on D30/T00Q; independent review, security review and user acceptance remain pending" },
+    { "id": "build",     "status": "active", "startedAt": "2026-08-15T22:36:27+03:00", "note": "3 done, 7 failed preserved; T00Q Git-first package gate in progress; T02A remains uncommitted review blocked by T00Q; T00P/T03/T04 bytes remain unaccepted candidate input" },
+    { "id": "review",    "status": "active", "startedAt": "2026-08-15T23:15:58+03:00", "note": "T00P terminal after repairs 2/2; T00Q in progress; T02A review paused on D30/T00Q; independent review, security review and user acceptance remain pending" },
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
@@ -904,8 +904,8 @@ window.STATE =
       "blockedBy": ["01Y"],
       "wave": 11,
       "zone": ["scripts/package-inventory.mjs", "scripts/validate-package.mjs", "scripts/test-validate-package.mjs", "package.json", "package-lock.json only if mechanical"],
-      "status": "pending",
-      "startedAt": null,
+      "status": "in-progress",
+      "startedAt": "2026-08-17T19:49:28.219+03:00",
       "finishedAt": null,
       "retries": 0,
       "repairs": 0,
