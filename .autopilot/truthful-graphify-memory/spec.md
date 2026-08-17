@@ -844,9 +844,9 @@ Internal v2 lifecycle strings видны только в legacy view. `succeeded
 переписывает execution: view честно показывает `succeeded` вместе с
 `verification=expired` и/или freshness=`stale`.
 
-Projection v3 содержит адресуемые Project, Goal, Criterion, Task, Attempt, Result,
-Evidence, Failure, Feedback, Decision, Claim, Conflict, Lesson, Handoff,
-MigrationReceipt и GraphifyReceipt. Required closure:
+Projection v3 содержит 17 адресуемых сущностей: Project, Goal, Criterion, Task,
+Attempt, Result, Evidence, Failure, Feedback, Decision, Claim, Conflict, Lesson,
+NextAction, Handoff, MigrationReceipt и GraphifyReceipt. Required closure:
 
 ```text
 Goal -> Criterion -> Task -> Attempt -> Result -> Evidence -> Feedback
@@ -862,6 +862,23 @@ evidenceIds[], verificationMethod, verifiedAt?,
 context {commit,worktree,sourceRefs[]}, failureId?, blockerReason?, impact,
 lessonId?, nextActionId?, relatedEntityIds[], derivedFromEventIds[]
 ```
+
+`NextActionV1` — first-class closed object, а не свободная строка:
+
+```text
+nextActionId, goalId, criterionIds[], taskId?, attemptId?, actor, ownerActor,
+action, rationale, expectedOutcome, verificationMethod,
+execution:ExecutionStatusV1, sourceFailureIds[], sourceFeedbackIds[],
+sourceLessonIds[], evidenceIds[], relatedEntityIds[], derivedFromEventIds[]
+```
+
+`next_action.recorded` создаёт его только после существующих source links;
+`next_action.status_changed` использует те же execution transitions, actor rules и
+evidence gate, что Result/Task. Lesson, Failure, Feedback, Result и Handoff хранят
+только `nextActionId`. Drill-down по NextAction всегда возвращает сам объект,
+source Lesson/Failure/Feedback, owning Task (если есть), criteria и Goal; dangling
+ID, prose substitute или action без owner/expectedOutcome/verificationMethod
+отклоняется schema/runtime parity до append.
 
 Failure различает confirmed/hypothesis/unknown root cause и хранит symptom,
 impact, unchanged. Conflict хранит обе/all Claim IDs и evidence обеих сторон;
@@ -908,6 +925,7 @@ decision.recorded | decision.revised
 claim.asserted | claim.disputed | claim.superseded | claim.retracted
 conflict.recorded | conflict.resolved
 lesson.recorded
+next_action.recorded | next_action.status_changed
 handoff.created | handoff.reported | handoff.accepted | handoff.rejected |
 handoff.cancelled
 migration.receipt_recorded
@@ -978,22 +996,62 @@ error, не partial success. Нет hidden network/install/daemon/watch/backgrou
 read-time repair. Renderer не печатает bare “готово”, “исправлено”, “совместимо”,
 “безопасно” или PASS без current evidence.
 
+## Normative proportional-security and no-obstruction contract
+
+Ordinary read-only commands `inspect`, `history`, `handoff`, `validate`, `doctor`,
+`rebuild --dry-run` and `migrate --dry-run` perform only bounded reads of the
+selected Project Memory/source inputs. They acquire no mutation lock, create no
+directory/temp/marker, write no journal/projection/Git administration/worktree or
+external file, make no network request and do not discover, import or execute
+Graphify. Their no-effect contract is public behavior, not test setup.
+
+Integrity failure in the selected store/source may fail that command, but an absent,
+unknown or broken Graphify installation affects only an explicit `graphify`
+operation. Adapter stamp/timeout/version/output failures never block or downgrade
+ordinary memory commands. Likewise an OS-specific link/crash/process-tree check
+irrelevant to the selected safe read is not a runtime prerequisite: its test
+evidence remains scoped SKIP/unknown until a capable platform executes it.
+
+Mutating commands apply only guards relevant to their actual target and risk. A
+failed guard proves bounded no-effect for that attempted mutation; it does not
+create a global security ceremony or background repair that obstructs unrelated
+safe work. Errors name the selected boundary without echoing private paths, input,
+secrets or adapter output.
+
 ## Migration v1/v2 -> v3
 
 `migrate --to 3 [--dry-run|--resume|--rollback]`:
 
 - source v1/v2 bytes не меняются; archives byte-identical и hashed;
-- preflight validates source journal/projection/identity/bounds before marker/lock;
-- deterministic import IDs derive from source version + raw hash + record index;
+- preflight validates the complete source journal, identity, bounds and every record
+  before marker/lock/staging; each original record ID is copied **exactly**;
+- malformed/unsafe/duplicate source ID or collision with any reserved/existing v3
+  ID rejects before staging/commit with the full no-effect oracle; migration never
+  hashes, namespaces or otherwise synthesizes replacement target IDs;
 - MigrationReceiptV2 — singleton отдельно от imported domain records;
-- receipt хранит versions, hashes, counts, ordered source IDs, deterministic target
-  IDs, phase, verification и limitations;
+- receipt хранит versions, source/journal hashes, counts and ordered
+  `records[{index,recordId,sourceSemanticSha256,importedSemanticSha256}]`; exact
+  recordId/order equality and equal semantic hashes prove identity/count/order/
+  meaning rather than a generated target-ID mapping;
 - legacy status/checkedAt импортируется unverified/unknown, без inference;
-- marker phases support explicit resume и только safe early rollback;
-- repeated completed migration returns idempotent already-migrated zero-write result;
-- unsupported/inconsistent layout fail clearly and mutation-sensitively;
-- replay equals installed projection; mapping verifies count/order/meaning, включая
-  exact 50-record capacity и 51st-record refusal.
+- bounded staging first builds and validates the **entire** candidate v3 journal,
+  including all subject records and a separate receipt event, plus the derived
+  projection; no candidate event is appended incrementally to authoritative history;
+- under one owned lock, the only commit point atomically installs the already valid
+  complete journal and fsyncs its directory. Every reported error before that point
+  removes only attempt-owned staging/lock and proves source, authoritative journal,
+  projection, Git/worktree and external sentinel unchanged;
+- after journal commit, projection install failure is not rollback/error: return
+  success with `journalCommitted=true`, `projection=stale`, no false PASS, and an
+  exact `rebuild --dry-run` then `rebuild` recovery path. Journal stays authority;
+- crash recovery determines committed/not-committed solely by validating the
+  installed candidate's complete hash chain and terminal receipt. Invalid/absent
+  chain means not committed and safe retry; valid complete chain means committed
+  and projection may be rebuilt. No state exposes a prefix of migrated records;
+- marker phases support explicit resume and only pre-commit rollback; repeated
+  committed migration returns idempotent already-migrated zero-write result;
+- unsupported/inconsistent layout fails clearly and mutation-sensitively; replay
+  equals installed projection, including exact 50-record capacity and 51st refusal.
 
 T02A D21 candidate сначала проходит fresh review по amendment; его bytes могут
 быть reused, старый focused PASS не является acceptance.
@@ -1092,6 +1150,48 @@ Machine registry generates/checks enum/event/CLI/test/doc parity. Package invent
 rejects runtime `.codex/project-memory/`, secrets, logs, private absolute paths and
 Graphify payloads.
 
+## Development/research boundary and finite delivery governance
+
+Research starts with official documentation, tagged source, tests, release metadata
+and licenses under static inspection. Downloaded third-party source is data, not
+authority to execute it. An untrusted binary, lifecycle script or third-party code
+may run only when no static/synthetic route can satisfy a mandatory criterion and
+the evidence record first states necessity, exact version/hash/source, bounded
+inputs/effects and containment. Graphify is never installed or updated here; only an
+already-installed CLI may receive the ticket-scoped version probe/isolated operation.
+
+If repository dependencies are missing and installation is necessary, the only
+default is `npm ci --ignore-scripts` against the committed lockfile. No arbitrary
+`npm install`, postinstall/prepare hook, downloaded binary execution or networked
+test is implicit. Static source and synthetic/fake-process tests come first; every
+exception is explicit in evidence and final limitations.
+
+Delivery is governed normatively:
+
+1. Establish and verify the smallest runnable end-to-end path before broadening:
+   T01Z init → bounded record → validate/replay → delete/rebuild → inspect.
+2. After two failed fixes under the same hypothesis, preserve both attempts and
+   change hypothesis or implementation approach before any third fix.
+3. After three consecutive actions that advance no acceptance criterion, produce
+   no runnable artifact, remove no confirmed blocker and do not materially improve
+   the plan, stop that line and record a replan before further action.
+
+Every intermediate coordinator/subagent update has exactly these six semantic
+fields (a truthful `none` is allowed; omission is not):
+
+```text
+CHANGED: what actually changed
+VERIFIED: what was actually executed/checked
+EVIDENCE: exact current evidence obtained
+FAILURES: what failed or did not work
+UNKNOWNS: what remains unknown/unconfirmed
+NEXT: one finite next step
+```
+
+The update never promotes implementation to verification, independent/security
+review, freshness or user acceptance. T05 routes this contract into `SKILL.md`'s
+mandatory workflow; T06 audits actual updates and the final report.
+
 ## D23/D26 finite registered verification
 
 Historical harness observation is not acceptance: 28 test files + one inline
@@ -1120,15 +1220,41 @@ symlink/hardlink/crash/process-tree where supported. Unavailable capability is a
 counted SKIP with exact reason and leaves acceptance unproven until another current
 platform run supplies evidence. Absent/poisoned-PATH Graphify equivalence mandatory.
 
+## Mandatory final-report contract
+
+T06 composes the report from the current manifest/state, registered case summary,
+independent review and security review. It must contain all eleven deliverables,
+in order, without substituting implementation claims for evidence:
+
+1. solution architecture and truth boundaries;
+2. exact created/changed file list;
+3. per-requirement acceptance matrix for every live R/D row with execution,
+   verification, freshness, evidence and gap;
+4. evidence plus exact commands/results of executed tests;
+5. test totals `found/executed/passed/failed/skipped` and every skip reason;
+6. known limitations and their impact;
+7. unconfirmed claims/unknowns, including historical or non-reproduced PASS;
+8. migration instructions, rollback/recovery boundary and original-ID guarantees;
+9. a bounded truthful new-chat handoff example;
+10. Graphify compatibility status, verified CLI/upstream version and limitations;
+11. honest overall `complete|partial|blocked|unknown`, where any mandatory
+    unproved criterion forbids `complete`.
+
+After those eleven items, a separate `USER_ACCEPTANCE` field says
+`pending|accepted|rejected|needs_changes` with user evidence. It remains `pending`
+until the user explicitly responds; neither clean reviews nor the report itself can
+change it. Missing matrix rows, unconfirmed claims or test counts make the report
+contract fail rather than disappear into prose.
+
 ## Successor seams, ownership and acceptance routing
 
 | Module | Public seam | Hidden authority | Ticket |
 |---|---|---|---|
 | `core/input-v3` | public text/bytes capture; internal branded value | lexical caps, freeze/JCS | T01Z |
 | `core/journal-v3` | `appendV3`, `replayV3`, `rebuildV3` | marker/lock/fsync/hash/identity | T01Z |
-| `core/domain-v3` | schemas/reducer/truth/authority/freshness | exact registry | T01Z |
+| `core/domain-v3` | schemas/reducer/truth/authority/freshness/NextAction | exact registry | T01Z |
 | `core/cli-v2` | ten commands, filters, exit/output buffer | dispatch/no network/background | T01Z |
-| `migration` | `migrateTo3`, resume, rollback, receipt validation | archives/marker/idempotence | T02A/T02 |
+| `migration` | `migrateTo3`, resume, rollback, receipt validation | original IDs/full-journal staging/atomic commit/recovery | T02A/T02 |
 | `continuity` | inspect, top-level handoff, history/drill-down | closure/live context | T03 |
 | `graphify` | observe + version-qualified operations | tokenizer/temp/runner/effects | T04 |
 | `package` | SKILL/references/examples/validator | parity/inventory | T05 |
@@ -1151,6 +1277,7 @@ upstream seam is BLOCKED/replan, never a shadow parser/schema/validator.
 | R92 | T02A, T02 | lossless/idempotent v1/v2→v3 migration |
 | R93–R94 | T05, T06 | exact package layout/parity/inventory |
 | R95–R103 | T01Z, T02–T06 | non-empty suites, OS evidence, reviews, final audit |
+| R104 | T05, T06 | six-field update workflow + process audit |
 
 ## Stop condition
 

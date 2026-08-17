@@ -1,6 +1,6 @@
 # 06 — Integrated case evidence, independent/security review and final manifest audit
 
-**Требования:** R19–R21, R38, R42, R45, R46, R53, R57–R65, R72, R75, R83, R85, R94–R103, D12, D23, D26, D28
+**Требования:** R19–R21, R38, R42, R45, R46, R53, R57–R65, R72, R75, R83, R85, R94–R104, D12, D23, D26, D28
 **Blocked by:** 05
 **Волна:** 14
 **Status:** pending
@@ -16,7 +16,7 @@ commit. Any finding reopens the owning ticket with a changed hypothesis.
 ## Acceptance
 
 - [ ] Re-read immutable current brief, manifest and actual implementation/package;
-  map every live R01–R103/D01–D28 row to current evidence or exact gap.
+  map every live R01–R104/D01–D28 row to current evidence or exact gap.
 - [ ] Run suites `core|journal-races|migration|continuity|graphify|package` and full
   registry; every required suite has nonzero found/executed, zero failures, and
   exact found/executed/passed/failed/skipped + skip reasons.
@@ -31,10 +31,14 @@ commit. Any finding reopens the owning ticket with a changed hypothesis.
 - [ ] Independent reviewer gets brief + runnable artifact, not manifest/spec, and
   checks goal/continuity/migration/standalone behavior. Separate security reviewer
   checks bounded input, no-effect, races, path/link, secrets, process tree/output.
-- [ ] Final report contains architecture; exact files; per-requirement acceptance
-  matrix; evidence/test counts; limits; unconfirmed claims; migration instructions;
-  handoff example; Graphify status/version; honest complete|partial|blocked|unknown;
-  and explicit user-acceptance status.
+- [ ] Audit actual delivery against smallest-E2E-first, two failed fixes ⇒ changed
+  hypothesis/approach, three non-progress actions ⇒ recorded replan, static-source-
+  first/`npm ci --ignore-scripts`, and six-field intermediate-update contracts.
+- [ ] Final report contains, in order: (1) architecture; (2) exact files; (3) every-
+  row acceptance matrix; (4) evidence/exact test results; (5) found/executed/passed/
+  failed/skipped counts and reasons; (6) limitations; (7) unconfirmed claims;
+  (8) migration instructions; (9) handoff example; (10) Graphify status/version;
+  (11) honest complete|partial|blocked|unknown; then a separate USER_ACCEPTANCE.
 - [ ] `complete` only if every mandatory row is current/proven and both reviews are
   clean. Otherwise exact status and gaps; user acceptance remains `pending` until
   explicit user response. Optional polish becomes backlog and work stops.

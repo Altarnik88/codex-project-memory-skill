@@ -1,6 +1,6 @@
 # 01Z — Bounded JSON authority, v3 truth contract and registered core
 
-**Требования:** R19, R22–R75, R79–R82, R84, R91, R95, R96, R98, R99, D22, D23, D27
+**Требования:** R19, R21, R22–R75, R79–R82, R84, R91, R95, R96, R98, R99, D22, D23, D27
 **Blocked by:** 02A
 **Волна:** 11
 **Status:** pending
@@ -10,8 +10,9 @@
 
 Minimal successor path runs in a synthetic repository: v3 init → bounded text/bytes
 record → hash-chain validate/replay → projection delete/rebuild equivalence. Closed
-schemas expose all 16 entities, exact truth enums/actors, evidence-gated success,
-four freshness axes and ten-command dispatch seams. A real case registry replaces
+schemas expose all 17 entities (including first-class NextAction), exact truth
+enums/actors, evidence-gated success, four freshness axes and ten-command dispatch
+seams. A real case registry replaces
 file-level false green before downstream work.
 
 Historical T01/T01U/T01Y stays readable and unchanged; failed T01R–T01X remains
@@ -44,6 +45,8 @@ executed module-owned surface; platform-unavailable cases are counted SKIP.
 - schemaVersion/projectionVersion 3; inspectVersion/cliContractVersion 2;
 - exact execution, verification, acceptance, freshness and ActorKind enums from
   spec; all Project→…→GraphifyReceipt entities and links;
+- `NextActionV1` has its own ID/events/schema, owner, expected outcome, verification
+  method and source failure/feedback/lesson links; linked views restore its ancestry;
 - `succeeded` rejects without fresh authorizing non-Graphify evidence; subagent
   cannot self-accept or independently verify own run; conflicts retain both sides;
 - JCS/SHA-256/deterministic IDs/hash sequence detect corrupt/reordered/missing/
@@ -75,6 +78,9 @@ skipped plus reasons; duplicate IDs/zero found/zero executed/unreported skip fai
   unsupported platform case is counted SKIP, never PASS.
 - [ ] Output errors/caps emit zero partial stdout. Graphify absent/poisoned PATH does
   not change ordinary core outcomes or effects.
+- [ ] Safe read-only commands take no mutation lock and write no store/temp/Git/
+  worktree/external file, use no network/Graphify, and irrelevant adapter/platform
+  security failures cannot obstruct them; mutator guards remain target-scoped.
 - [ ] Registry reports nonzero case counts; migration/continuity/graphify/package
   suite placeholders cannot produce green empty runs.
 - [ ] Two fresh reviews of one candidate: contract/schema/truth and adversarial
@@ -86,6 +92,9 @@ skipped plus reasons; duplicate IDs/zero found/zero executed/unreported skip fai
 
 No migration engine, continuity renderer, Graphify runner or docs/package content.
 Never inspect a real runtime store or execute untrusted binary/lifecycle script.
+Inspect official source statically first. If locked dependencies are indispensable,
+use only `npm ci --ignore-scripts`; justify any necessary third-party execution with
+exact version/hash/source, bounded effects and containment before it runs.
 Preserve T02A/T03/T04/AGENTS WIP; no reset/restore/broad stage/amend/rebase/push.
 Missing out-of-zone seam is BLOCKED/replan, not local shadow implementation.
 

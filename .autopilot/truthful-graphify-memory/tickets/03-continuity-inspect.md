@@ -1,6 +1,6 @@
 # 03 — Fresh-chat continuity, four-axis freshness, public handoff and drill-down
 
-**Требования:** R03–R05, R07–R16, R17i, R18i, R22–R44, R47, R51, R53, R67–R82, R91, R97, R100, D05, D08–D11, D27, D28
+**Требования:** R03–R05, R07–R16, R17i, R18i, R22–R45, R47, R51, R53, R67–R82, R91, R97, R100, D05, D08–D11, D27, D28
 **Blocked by:** 01Z (historical 01/01U/01Y readable; failed 01R–01X не dependency)
 **Волна:** 12
 **Status:** pending (preserved candidate-WIP; successor acceptance not started)
@@ -24,7 +24,8 @@
 - exact public Result execution/verification/acceptance plus four freshness axes;
 - filters goal/criterion/task/attempt/actor/status/evidence select seed then restore
   minimal closure; requested object never disappears;
-- entity-generic drill-down; evidence always retains criterion→task→goal;
+- entity-generic drill-down; evidence always retains criterion→task→goal, while a
+  NextAction seed retains its source Lesson/Failure/Feedback, task/criteria and goal;
 - attention contains partial/unknown/expired, failures/root causes/impact/unchanged,
   rejection/needs_changes, blockers, conflicts, lessons, actors, next actions and
   prohibited/disproved approaches;
@@ -34,6 +35,10 @@
   known stale precedence and historical PASS → expired/stale;
 - text/JSON output buffered atomically: semantic/schema/filter/error emits zero
   partial stdout and stable exit; no read-time rebuild/network/background;
+- inspect/history/handoff/validate/doctor and dry-run continuity paths acquire no
+  mutation lock and write no store/temp/Git/worktree/external file; they do not
+  probe Graphify, and adapter/platform failures irrelevant to the selected read are
+  never blockers;
 - registered nonempty `continuity` cases report full counts and mutation-sensitive
   closure/output oracles. Historical candidate tests alone are not acceptance.
 

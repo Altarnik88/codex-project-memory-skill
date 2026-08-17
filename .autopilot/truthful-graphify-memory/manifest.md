@@ -52,7 +52,7 @@
 |----|---------------------|--------|-----------|-----|
 | R19 | «спроектируй, реализуй и проверь production-grade Project Memory Skill для Codex и совместимых агентных сред» | in-ticket | Новый обязательный release contract, не принят историческим T01Y | successor spec → T01Z, T06 |
 | R20 | «Работай автономно до получения законченного, проверяемого результата» | in-ticket | Переключение текущего прогона в full; завершённость всё равно ограничена evidence/DoD | successor spec → T01Z–T06 |
-| R21 | «исследуй официальную документацию, исходный код, тесты, релизы, лицензии и GitHub-репозитории» / «нельзя выполнять недоверенные бинарники, lifecycle-скрипты или сторонний код без необходимости» | in-ticket | Исследование только по high-trust source и безопасная статическая проверка | T04, T05, T06 |
+| R21 | «исследуй официальную документацию, исходный код, тесты, релизы, лицензии и GitHub-репозитории» / «нельзя выполнять недоверенные бинарники, lifecycle-скрипты или сторонний код без необходимости» | in-ticket | Static official source first; untrusted execution requires explicit necessity evidence; installs use the lockfile with lifecycle scripts disabled | T01Z, T04, T05, T06 |
 | R22 | «конечную цель проекта» | in-ticket | Отдельная адресуемая Goal и обязательный continuity view | T01Z, T03 |
 | R23 | «требования и критерии качества» | in-ticket | Criterion не выводится из prose task-status | T01Z, T03 |
 | R24 | «принятые решения и причины» | in-ticket | Decision + rationale + provenance | T01Z, T03 |
@@ -64,11 +64,11 @@
 | R30 | «кто именно выполнял каждую попытку» | in-ticket | Actor/owner обязателен и проверяется по lineage | T01Z, T03 |
 | R31 | «причины ошибок и блокировок» | in-ticket | Failure различает confirmed/hypothesis/unknown root cause | T01Z, T03 |
 | R32 | «последствия неудач» | in-ticket | Impact/unchanged/affected scope обязательны | T01Z, T03 |
-| R33 | «извлечённые уроки» | in-ticket | Lesson связан с failure/feedback и next-different action | T01Z, T03 |
+| R33 | «извлечённые уроки» | in-ticket | Lesson связан с failure/feedback и first-class addressable NextAction с проверяемым owner/outcome | T01Z, T03 |
 | R34 | «замечания и недовольство пользователя» | in-ticket | User feedback сохраняется, correction не стирает rejection | T01Z, T03 |
 | R35 | «доказательства результатов» | in-ticket | Evidence — самостоятельная адресуемая сущность | T01Z, T03 |
 | R36 | «актуальность каждого утверждения» | in-ticket | Claim получает live freshness по четырём независимым осям | T01Z, T03 |
-| R37 | «точный handoff для продолжения работы» | in-ticket | Public bounded handoff сохраняет assignment и minimal closure | T01Z, T03 |
+| R37 | «точный handoff для продолжения работы» | in-ticket | Public bounded handoff сохраняет assignment, typed NextAction и minimal closure | T01Z, T03 |
 | R38 | «Не считать слова агента “готово” доказательством успеха» | in-ticket | Agent report не является passing evidence | T01Z, T03, T06 |
 | R39 | «Не смешивать выполнение, проверку, актуальность и пользовательское принятие» | in-ticket | Четыре независимых поля/enums и render formula | T01Z, T03 |
 | R40 | «Только пользователь может явно принять или отклонить результат» | in-ticket | User-authority barrier; coordinator/handoff acceptance не равно user acceptance | T01Z, T03 |
@@ -76,7 +76,7 @@
 | R42 | «Не превращать исторический PASS в актуальный PASS без повторной проверки» | in-ticket | `expired` verification и stale evidence видимы отдельно | T01Z, T03, T06 |
 | R43 | «Не скрывать неизвестность за оптимистичными формулировками» | in-ticket | `unknown|partial|unverified|inconclusive` не повышаются | T01Z, T03, T05 |
 | R44 | «Не перезаписывать противоречащие утверждения — сохранять конфликт и evidence обеих сторон» | in-ticket | Conflict связывает обе claims/evidence и требует explicit resolution | T01Z, T03 |
-| R45 | «Защита должна быть пропорциональна риску ... не мешая обычной безопасной работе» | in-ticket | Security gates bounded и risk-specific; unsupported OS paths считаются SKIP/UNKNOWN | T01Z, T04, T06 |
+| R45 | «Защита должна быть пропорциональна риску ... не мешая обычной безопасной работе» | in-ticket | Safe read-only commands have no lock/write/network/Graphify dependency; irrelevant adapter/security failures stay scoped; unsupported OS paths are SKIP/UNKNOWN | T01Z, T03, T04, T06 |
 | R46 | «После выполнения конечных критериев остановить разработку. Необязательные улучшения перенести в backlog» | in-ticket | Finite DoD/stop rule; no open-ended hardening | T06 |
 | R47 | «Храни отдельно ... execution status; verification status; user acceptance; freshness; actor; evidence; source context» | in-ticket | Successor Result contract содержит каждое измерение без inference | T01Z, T03 |
 | R48 | «planned; in_progress; succeeded; failed; blocked; partial; unknown; superseded» | in-ticket | Exact public `ExecutionStatusV1`; старый lifecycle не выдаётся за этот enum | T01Z |
@@ -123,18 +123,19 @@
 | R89 | «query; path; explain» / argv array, shell:false, arg/timeout/output caps, process-tree stop, minimal env, no credentials, query-log disable | in-ticket | Operation-specific upstream argv validators and trusted process-tree fixture | T04 |
 | R90 | «Если изменение [last_query_stamp] произошло, обнаружь его и честно сообщи» | in-ticket | Pre/post stamp identity/hash/metadata; result cannot call itself read-only after effect | T04 |
 | R91 | «Любой вывод Graphify ... durable claim перепроверяй по исходному коду и канонической Project Memory» | in-ticket | Graphify receipt/query output can never alone authorize result/claim | T01Z, T03, T04 |
-| R92 | «исходные данные не изменять» / dry-run / idempotent / no duplicates / separate MigrationReceipt / preserve count IDs order meaning / rollback or no-effect / reject unsupported / replay-equivalent | in-ticket | Versioned v1/v2→successor migration with deterministic import IDs | T02A, T02 |
+| R92 | «исходные данные не изменять» / dry-run / idempotent / no duplicates / separate MigrationReceipt / preserve count IDs order meaning / rollback or no-effect / reject unsupported / replay-equivalent | in-ticket | Preserve every original record ID exactly; reject unsafe/colliding IDs no-effect; bounded full-journal staging has one atomic commit and receipt proves identity/count/order/meaning | T02A, T02 |
 | R93 | «Следуй progressive disclosure» / short SKILL with trigger-purpose-workflow-constraints-routing / exact nine specialized references | in-ticket | Package layout and normalized contract routing | T05 |
 | R94 | «Добавь только действительно необходимые» assets / «Не создавай лишние README, CHANGELOG» / «Не дублируй один контракт» | in-ticket | Canonical schema/registry generates or validates mirrors; package allowlist exact | T05, T06 |
 | R95 | «Создай конечный mutation-sensitive набор тестов» для append/replay/rebuild/hash corruption/order/omission/IDs/JCS/parity/duplicates/projection/conflicts/status axes/evidence/user acceptance/freshness | in-ticket | Registered case matrix; deletion/weakening oracles required | T01Z, T06 |
 | R96 | Тот же обязательный набор для migration/repeat/rollback/concurrent writers-readers/lock races/crash/invalid actor/malformed/accessor-TOCTOU/path/link/oversize | in-ticket | Core/race/migration/security suites with bounded OS-specific accounting | T01Z, T02, T06 |
 | R97 | Тот же обязательный набор для Graphify version/counts/timeout/process-tree/secrets/no writes/handoff/drill-down/Windows-macOS-Linux | in-ticket | Continuity/Graphify/package suites + OS CI matrix | T03, T04, T06 |
 | R98 | «Для no-effect проверяй ... journal; projection; lock files; temp files; Git administration; worktree; внешних файлов» / always report found-executed-passed-failed-skipped | in-ticket | Snapshot oracle + finite case registry; empty suite and first-fail truncation forbidden | T01Z, T06 |
-| R99 | «Работай конечными фазами» 1–11 / «Сначала ... минимальный рабочий end-to-end путь» / two-fix and three-no-progress replans | in-ticket | Re-cut preserves terminal history and finite successor waves | T01Z–T06 |
+| R99 | «Работай конечными фазами» 1–11 / «Сначала ... минимальный рабочий end-to-end путь» / two-fix and three-no-progress replans | in-ticket | Smallest runnable E2E precedes breadth; two failed fixes change hypothesis/approach; three non-progress actions force recorded replan | T01Z–T06 |
 | R100 | «Всегда отличай» implementation/test/independent review/security review/user acceptance/freshness | in-ticket | State/final report stores each axis explicitly | T06 |
 | R101 | «Работа считается законченной только если одновременно» выполнены все перечисленные DoD conditions | in-ticket | T06 evaluates every manifest row; one red/unknown mandatory row blocks complete | T06 |
-| R102 | «В финале предоставь» architecture/files/per-requirement matrix/evidence/test counts/limits/unconfirmed/migration/handoff/Graphify version/status/user acceptance | in-ticket | Fixed final-report checklist sourced from manifest/state/test registry | T06 |
+| R102 | «В финале предоставь» architecture/files/per-requirement matrix/evidence/test counts/limits/unconfirmed/migration/handoff/Graphify version/status/user acceptance | in-ticket | Mandatory numbered final-report contract contains all 11 deliverables plus separate explicit user-acceptance field | T06 |
 | R103 | «Не объявляй complete, если хотя бы один обязательный критерий не доказан» | in-ticket | Final status defaults partial/blocked/unknown; acceptance remains pending until user speaks | T06 |
+| R104 | «Каждое обновление должно кратко сообщать: что фактически изменено; что фактически проверено; какое evidence получено; что не получилось; что осталось неизвестным; следующий конечный шаг» | in-ticket | Exact six-field intermediate update contract is routed through Skill workflow and final process audit | T05, T06 |
 | D22 | Fresh P1 review: `snapshotCallerValue` может materialize unbounded caller graph до применения 64 KiB cap | in-ticket | Successor public mutation принимает bounded JSON text/bytes; marker authority precedes any input read, lexical caps precede parse/JCS, object convenience is internal/trusted only | T01Z |
 | D23 | Fresh harness review: 28 test files + 1 inline legacy, но 0 registered `node:test` cases; runner не сообщает found/executed/skip и останавливается на первом failure | in-ticket | Finite case registry/true node:test replaces file-level false green; suites and summary are mandatory | T01Z, T06 |
 | D24 | Official Graphify v0.9.45 source требует operation-specific argv; `path` needs source+target, `explain` may read `.graphify_learning.json`/sources, query operations may touch `cache/last_query_stamp` | in-ticket | Query runs against isolated module-owned graph-only snapshot, exact per-operation argv, pre/post effect detection | T04 |

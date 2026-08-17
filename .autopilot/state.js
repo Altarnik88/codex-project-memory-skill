@@ -20,7 +20,7 @@ window.STATE =
     }
   ],
   "startedAt": "2026-08-15T21:29:33+03:00",
-  "updatedAt": "2026-08-17T17:33:10.066+03:00",
+  "updatedAt": "2026-08-17T17:55:15.6460265+03:00",
   "finishedAt": null,
   "stages": [
     { "id": "preflight", "status": "done", "startedAt": "2026-08-15T21:29:33+03:00", "finishedAt": "2026-08-15T21:30:17+03:00" },
@@ -33,7 +33,7 @@ window.STATE =
     { "id": "final",     "status": "pending" }
   ],
   "requirements": {
-    "total": 131, "done": 6, "inTicket": 125, "inSpec": 0,
+    "total": 132, "done": 6, "inTicket": 126, "inSpec": 0,
     "placeholder": 0, "deferred": 0, "dropped": 0
   },
   "tickets": [
@@ -897,7 +897,7 @@ window.STATE =
     {
       "id": "01Z",
       "title": "Bounded successor core and security oracle",
-      "requirements": ["R19", "R22-R75", "R79-R82", "R84", "R91", "R95", "R96", "R98", "R99", "D22", "D23", "D27"],
+      "requirements": ["R19", "R21", "R22-R75", "R79-R82", "R84", "R91", "R95", "R96", "R98", "R99", "D22", "D23", "D27"],
       "blockedBy": ["02A"],
       "wave": 11,
       "zone": ["scripts/project-memory.mjs", "scripts/lib/core/", "scripts/tests/core/", "scripts/tests/journal-races/", "references successor schemas"],
@@ -941,7 +941,7 @@ window.STATE =
     {
       "id": "03",
       "title": "Continuity, freshness, inspect, history и handoff",
-      "requirements": ["R03-R05", "R07-R16", "R17i", "R18i", "R22-R44", "R47", "R51", "R53", "R67-R82", "R91", "R97", "R100", "D05", "D08-D11", "D27", "D28"],
+      "requirements": ["R03-R05", "R07-R16", "R17i", "R18i", "R22-R45", "R47", "R51", "R53", "R67-R82", "R91", "R97", "R100", "D05", "D08-D11", "D27", "D28"],
       "blockedBy": ["01Z"],
       "wave": 12,
       "zone": ["scripts/lib/continuity/", "scripts/tests/continuity/"],
@@ -987,7 +987,7 @@ window.STATE =
     {
       "id": "05",
       "title": "Skill docs, package contract, examples и schemas",
-      "requirements": ["R01-R03", "R09-R14", "R17i", "R18i", "R21", "R43", "R65", "R72", "R83-R85", "R93", "R94", "R100", "D07-D11", "D21", "D23-D25", "D27"],
+      "requirements": ["R01-R03", "R09-R14", "R17i", "R18i", "R21", "R43", "R65", "R72", "R83-R85", "R93", "R94", "R100", "R104", "D07-D11", "D21", "D23-D25", "D27"],
       "blockedBy": ["02", "03", "04"],
       "wave": 13,
       "zone": ["SKILL.md", "references docs", "README.md", "SECURITY.md", "examples/", "package contract"],
@@ -998,7 +998,7 @@ window.STATE =
     {
       "id": "06",
       "title": "Final integration, independent review и security review",
-      "requirements": ["R19-R21", "R38", "R42", "R45", "R46", "R53", "R57-R65", "R72", "R75", "R83", "R85", "R94-R103", "D12", "D23", "D26", "D28"],
+      "requirements": ["R19-R21", "R38", "R42", "R45", "R46", "R53", "R57-R65", "R72", "R75", "R83", "R85", "R94-R104", "D12", "D23", "D26", "D28"],
       "blockedBy": ["05"],
       "wave": 14,
       "zone": ["read-only final suite and review evidence"],
@@ -1092,7 +1092,14 @@ window.STATE =
   "coverage": {
     "status": "pending",
     "requiredInputs": [".autopilot/truthful-graphify-memory/2026-08-17-brief.md", ".autopilot/truthful-graphify-memory/spec.md"],
-    "independentChecker": "pending",
+    "independentChecker": "repair 1 of 2 complete; independent rerun pending",
+    "latestFailure": {
+      "findingCount": 8,
+      "repairAttempt": 1,
+      "repairedAt": "2026-08-17T17:55:15.6460265+03:00",
+      "status": "pending independent rerun",
+      "areas": ["exact-ID migration", "all-or-nothing journal migration", "NextAction contract", "risk-proportional read-only operation", "safe research/dependency boundary", "finite delivery governance", "six-field updates", "mandatory final report"]
+    },
     "historical": {
       "status": "passed for superseded 2026-08-15 planning surface only",
       "found": 15,

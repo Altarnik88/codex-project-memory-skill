@@ -23,24 +23,36 @@ journal/domain seams; local parser/schema/status inference запрещён.
 - dry-run полностью проверяет source и пишет zero journal/projection/lock/temp/Git/
   worktree/external sentinel;
 - source v1/v2 bytes архивируются byte-identical; source never renamed-overwritten;
-- deterministic target IDs = source version + raw hash + source index, поэтому
-  repeat/resume не создаёт duplicates;
+- every original record ID is preserved byte-for-byte as the v3 record ID;
+  malformed/unsafe/duplicate/colliding ID rejects before staging with no-effect;
+  hashing, namespacing or synthesized replacement IDs are forbidden;
 - MigrationReceiptV2 singleton отдельно от imported records и хранит versions,
-  hashes, counts, ordered source IDs, target IDs, phase, verification/limitations;
-- source count/IDs/order/meaning проверяются exact mapping; free status/checkedAt
-  остаётся unverified/unknown;
-- every marker phase is schema-valid, diagnostic, resumable or early-rollback-safe;
-  unsupported/inconsistent/later rollback fails clearly with no unintended effect;
+  hashes, counts and ordered record mappings `{index,recordId,sourceSemanticSha256,
+  importedSemanticSha256}`; equal IDs/hashes prove identity/count/order/meaning;
+- bounded staging fully prevalidates and builds the complete candidate journal plus
+  separate receipt and derived projection before one authoritative commit point;
+  canonical history never receives record-by-record/chunk partial appends;
+- every reported pre-commit error/rollback removes only attempt-owned staging/lock
+  and mutation-sensitively preserves source, journal, projection, Git/worktree and
+  external sentinel;
+- the atomic commit installs/fsyncs only the complete valid journal. Projection
+  failure after it returns success with `journalCommitted=true,projection=stale`
+  and exact rebuild route, never rollback or partial-failure wording;
+- crash recovery validates the installed full hash chain + terminal receipt to
+  decide committed/not committed; it never exposes a prefix of subject records;
+- every marker phase is schema-valid, diagnostic, resumable or pre-commit rollback-
+  safe; unsupported/inconsistent/post-commit rollback fails without new effects;
 - completed rerun returns already-migrated zero-write result;
 - replay v3 after migration canonical-equals installed projection; 50 records
   lossless, 51st still bounded failure;
-- registered `migration` suite не пуст, не stub, выполняет start/dry-run/repeat/
-  resume/rollback/crash/no-effect cases and returns full case counts.
+- registered `migration` suite не пуст, не stub, выполняет exact-ID/collision,
+  start/dry-run/repeat/resume/rollback, every pre-commit failure, post-commit stale
+  projection, crash-chain decision and no-partial-record cases with full counts.
 
 Historical criteria mentioning `--to 2` are compatibility evidence only and do not
 satisfy this successor ticket.
 
-## Что должно заработать
+## Historical v1→v2 acceptance retained as source constraints
 
 Валидный v1 store мигрируется только по явной команде: исходные bytes сохраняются в v1 archives, новый epoch начинается ordered bootstrap, legacy records chunked и остаются `legacy_unverified`. Каждая точка падения имеет закрытый marker phase; `doctor` только диагностирует, explicit resume продолжает consistent layout, ранний explicit rollback восстанавливает v1.
 
@@ -85,11 +97,11 @@ Use T01 synthetic repositories, reviewed T01Y D04/D07/D09/D13/D17 routing/callba
 
 ## Security и WIP boundaries
 
-Write only migration module/tests. Tests use fake stores under temp dirs; never inspect the repository's real runtime store. Do not expose archive contents/digests in prose beyond synthetic assertions. No dependency install, unrelated staging, history rewrite or push. Missing/mismatched T01Y D04/D07/D09/D13/D17 or T02A D21 seam = `BLOCKED`; no workaround.
+Write only migration module/tests. Tests use fake stores under temp dirs; never inspect the repository's real runtime store. Do not expose archive contents/digests in prose beyond synthetic assertions. No arbitrary install/lifecycle script; if locked dependencies are indispensable use only `npm ci --ignore-scripts`. No unrelated staging, history rewrite or push. Missing/mismatched T01Y D04/D07/D09/D13/D17 or T02A D21 seam = `BLOCKED`; no workaround.
 
 ## Expected commit scope
 
-One atomic commit: `Add explicit fail-closed v1 to v2 migration`. Only migration module/tests; exact diff, required checks, no amend/push.
+One atomic commit: `Migrate v1 and v2 atomically to v3`. Only migration module/tests; exact diff, required checks, no amend/push.
 
 ## Contract return
 

@@ -29,7 +29,7 @@
 - JSON Schema Draft 2020-12 для закрытых v2 event/projection/inspect contracts.
 - SHA-256; v1 canonical hash остаётся совместимым, v2 epoch использует RFC 8785/JCS-compatible canonicalization для разрешённых JSON types.
 - Windows, Linux, macOS; LF repository contract. Нельзя проектировать решение только под PowerShell.
-- Никакого package install/fetch. Если `node_modules`/Ajv/Node/Git отсутствует, вернуть `BLOCKED: missing dependency <name>`.
+- Static source first; never install Graphify or run lifecycle scripts. If locked npm dependencies are required, use only `npm ci --ignore-scripts`; missing Node/Git or failed locked setup is `BLOCKED: missing dependency <name>`.
 
 ## Команды проверки
 
@@ -214,7 +214,7 @@ T01, T01U and T01Y are historical done; T01R/T01S/T01T/T01V/T01W/T01X are termin
   lossless migration, T03 continuity, T04 optional Graphify, T05 package, T06 proof.
 - **Neighbour:** terminal T01R–T01X history and commits T01/T01U/T01Y remain intact.
   T02A/T03/T04 WIP is preserved as candidate bytes, not accepted or deleted.
-- **G3 forward:** every live R01–R103 and D01–D28 maps in manifest to at least one
+- **G3 forward:** every live R01–R104 and D01–D28 maps in manifest to at least one
   done or pending ticket; no new requirement is `open`, `dropped` or orphaned.
 - **G3 backward:** T01Z pays D22/D23/D27 and the successor core rows; T02A/T02
   pay D21/D27/D28 and lossless migration; T03 pays continuity/filter/D28 rows;
@@ -313,14 +313,37 @@ The T01Y bullets are frozen by process through exact-ten commit `4bb55b3ba54800f
 |---|---|---|
 | T01Z `input-v3` | public `appendV3(root,textOrBytes)`; internal branded frozen snapshot only | caller object/Proxy/accessor reads, unbounded clone/stringify, caller fs/freshness authority |
 | T01Z `journal-v3` | `appendV3`, `replayV3`, `rebuildV3({dryRun})` | marker/lock/fsync/identity/JCS order and test barriers |
-| T01Z `domain-v3` | exact Result/entities/enums/actors/evidence/freshness schemas + reducer | registry parity, actor/transition/authorizing-evidence rules |
+| T01Z `domain-v3` | exact Result/17 entities/enums/actors/evidence/freshness schemas + reducer; first-class `NextActionV1` | registry parity, actor/transition/authorizing-evidence rules |
 | T01Z `cli-v2` | ten top-level commands, exact filters/exits, bounded atomic output | no partial stdout, network, install, daemon/background |
 | T01Z/T06 `test-registry` | suites `core|journal-races|migration|continuity|graphify|package`; case counts | no zero-case/file-PASS/first-fail false green |
-| T02A/T02 `migration` | v1/v2→v3 dry-run/start/resume/rollback + MigrationReceiptV2 | source bytes, deterministic IDs, phase/idempotence/no-inference |
+| T02A/T02 `migration` | v1/v2→v3 dry-run/start/resume/rollback + MigrationReceiptV2 | exact original IDs, full-journal bounded staging, one atomic commit, phase/idempotence/no-inference |
 | T03 `continuity` | coordinator inspect, top-level handoff, history/entity drill-down/filter closure | unrelated records, raw payloads, local shadow schema/validator |
 | T04 `graphify` | observe + version-qualified `query|path|explain` | Graphify authority, sidecars, generic argv, credentials, PM writes |
 | T05 `package` | short SKILL + exact nine references + examples/validator | extra Skill README/CHANGELOG, duplicated authority, runtime data |
 | T06 verification | integrated/OS evidence, independent and security review, manifest audit | implementation edits; findings return to owning ticket |
+
+### Normative operation and delivery boundaries
+
+- `inspect|history|handoff|validate|doctor|rebuild --dry-run|migrate --dry-run`
+  use bounded selected-input reads only: no mutation lock, temp/marker/store/Git/
+  worktree/external write, network or Graphify discovery/execution. Adapter or
+  irrelevant platform-security failure cannot obstruct an ordinary safe command.
+- Migration preserves each original record ID exactly. Unsafe/duplicate/colliding
+  ID rejects no-effect. It prevalidates/builds the complete candidate journal and
+  separate receipt in bounded staging, then has one atomic authoritative commit.
+  Pre-commit errors are no-effect; post-commit projection failure is success with a
+  stale projection/rebuild route. Recovery trusts only the complete journal chain
+  and terminal receipt, never partial subject records.
+- Static official source comes first. No untrusted binary/lifecycle/third-party code
+  executes without recorded necessity/version/hash/scope/containment. Required
+  lockfile setup is only `npm ci --ignore-scripts`; Graphify is never installed.
+- Every executor first proves the smallest E2E. Two failed fixes under one
+  hypothesis force a changed approach; three non-progress actions force replan.
+  Intermediate updates always contain `CHANGED`, `VERIFIED`, `EVIDENCE`, `FAILURES`,
+  `UNKNOWNS`, `NEXT`; none of those fields implies acceptance.
+- T06 final output enumerates architecture, files, every-row matrix, evidence/test
+  results and counts, limitations, unconfirmed claims, migration, handoff, Graphify
+  status/version and honest overall status, then separate `USER_ACCEPTANCE`.
 
 ### T01Z bounded JSON authority
 

@@ -1,6 +1,6 @@
 # 05 — Progressive-disclosure Skill/package contract and audited rationale
 
-**Требования:** R01–R03, R09–R14, R17i, R18i, R21, R43, R65, R72, R83–R85, R93, R94, R100, D07–D11, D21, D23–D25, D27
+**Требования:** R01–R03, R09–R14, R17i, R18i, R21, R43, R65, R72, R83–R85, R93, R94, R100, R104, D07–D11, D21, D23–D25, D27
 **Blocked by:** 02, 03, 04
 **Волна:** 13
 **Status:** pending
@@ -45,6 +45,13 @@ stamp detection and zero-partial-output. Unknown version is not compatibility PA
 Package suite registers nonzero cases and reports full case counts. T05 runs its
 owned validation/check/audit, but only T06 may issue integrated final status.
 
+`SKILL.md` mandatory workflow routes the exact six-field intermediate update
+contract `CHANGED/VERIFIED/EVIDENCE/FAILURES/UNKNOWNS/NEXT`, plus smallest-E2E,
+two-fix changed-approach and three-non-progress replan rules. Security docs require
+static official-source inspection first, forbid implicit untrusted/lifecycle/third-
+party execution, and allow dependency setup only as `npm ci --ignore-scripts`
+against the lockfile unless an evidence-backed necessary exception is reported.
+
 ## Из брифа, дословно
 
 > «Нужно проанализировать наш Skill и найти лучшие решения для создания и сохранения лучшей памяти проекта»
@@ -86,7 +93,7 @@ Re-read accepted T01/T01U, failed T01R/T01S/T01T/T01V/T01W/T01X evidence, accept
 
 - No runtime, schema, migration, continuity or Graphify code/test changes.
 - No new research/web sweep, copied articles, vendored Graphify code or assertion of formal Graphify certification.
-- No license change, npm publish, release/tag, deployment, push, package install or GitHub setting.
+- No license change, npm publish, release/tag, deployment, push, arbitrary package install/lifecycle script or GitHub setting; only necessary locked `npm ci --ignore-scripts` is allowed.
 - No edit to Autopilot brief/manifest/spec/state/dashboard/research artifacts.
 
 ## Security и WIP boundaries
