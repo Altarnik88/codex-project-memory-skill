@@ -1141,8 +1141,8 @@ Fresh isolated evidence for `HEAD + T02A` is terminal only for the package gate:
   while `npm run audit:dev` exited 0 with 0 vulnerabilities. Those facts do not make
   `npm run check` green and are not registered-case or T02A acceptance.
 
-T00P changes only the repository package gate before T02A review. Its normative
-model classifies every in-scope path exactly once:
+T00P was scoped only to the repository package gate before T02A review. Its
+required model classified every in-scope path exactly once:
 
 ```text
 distributableInventory = explicit repo-relative regular files shipped in Skill/package
@@ -1165,12 +1165,67 @@ contract. Package cases have stable IDs and always report
 inventory fail. `npm run check` must pass this gate and actually reach its test
 command; reachability does not prove successor tests pass.
 
-This is a seventeenth record only because nine T01/T01R–T01Y records are immutable
-done/failed history and eight current units remain (T00P, T02A, T01Z, T02–T06).
-It cannot merge into T02A: T00P owns only root package-gate files and must commit
-before T02A's unaccepted three-path candidate can receive meaningful `npm check`.
-T03/T04 candidate new-path registrations are not accepted by bootstrap; their
-future mechanical inventory deltas share one file and therefore run serially.
+T00P exhausted repairs `2/2` without an accepted commit. Author evidence is
+preserved exactly as `26 found / 25 passed / 0 failed / 1 skipped`, where the skip
+was Windows symlink creation denied with `EPERM`; syntax and diff checks passed.
+That evidence did not close two independent review blockers:
+
+- reverse Git coverage was absent, so a tracked `EXTRA` omitted from the contract
+  could be accepted;
+- recursive directory enumeration was unbounded before the 2048-entry guard.
+
+T00P is therefore terminal failed. Its implementation, security and user
+acceptance are false, `implementationCommit=null`, and its uncommitted bytes remain
+candidate input only.
+
+## D30 — Git-first bounded package gate after terminal T00P
+
+T00Q replaces the failed scanner architecture; it does not patch or accept T00P.
+There is no recursive filesystem enumeration. The authoritative discovery step is
+a bounded existing-Git subprocess invoked by argv array, `shell:false`, timeout,
+minimal credential-free environment and process/output limits:
+
+```text
+git ls-files -z --cached --others --exclude-standard
+limits = max stdout bytes + max path count + max UTF-8 bytes per path
+```
+
+NUL-delimited output is captured completely before parsing. Invalid UTF-8,
+unterminated output, unsafe/duplicate/portable-colliding names, overflow, timeout or
+nonzero exit rejects before package reads. Exact bidirectional set equality between
+Git paths and the classified contract rejects all four differences: contract path
+missing from Git, Git-tracked extra omitted from the contract, untracked extra and
+duplicate classification. Repo-only entries remain an exact per-path set limited
+to `.autopilot/**` and `docs/research/**`; future T03/T04 files require explicit
+registration in their accepted commits.
+
+Ignored paths cannot hide forbidden runtime data: the known runtime root
+`.codex/project-memory` and each ancestor component are checked directly with
+`lstat` regardless of Git ignore state. For every Git-returned path, safe portable
+component checks precede contained `realpath` and regular-file/link-count tests;
+symlink, junction, reparse point, hardlink, unsupported type, traversal and
+out-of-root resolution reject. Immutable compatibility fixtures alone are read
+through retained file descriptors with pre/post identity and byte caps; mutable
+implementation/runner sources have no content pin.
+
+The release payload is independently observed with bounded
+`npm pack --dry-run --json --ignore-scripts`, also argv-array/`shell:false`, timeout,
+minimal environment and stdout/stderr caps. Exactly one valid bounded JSON result
+must enumerate an exact payload set equal to the distributable inventory and zero
+repo-only paths. Lifecycle scripts remain disabled; no tarball, install, network or
+background process is authorized.
+
+Stable package case IDs, found/executed/passed/failed/skipped counts, no-first-fail
+execution, zero-found/zero-executed/empty-inventory failure, immutable-fixture
+mutation sensitivity and portable path rules remain mandatory. Rejection is
+mutation-sensitive no-effect for repository/worktree/Git administration/external
+sentinels within the actually executed OS surface.
+
+Eighteen records are justified by ten immutable done/terminal-history records
+(T01/T01R–T01Y plus failed T00P) and eight active units
+(T00Q, T02A, T01Z, T02–T06). T00Q owns the same root package-gate paths as failed
+T00P and must commit before fresh T02A review. Historical waves 1–10 do not move;
+the affected pending chain shifts by one wave, ending at wave 17.
 
 ## Progressive-disclosure package
 
@@ -1302,12 +1357,13 @@ contract fail rather than disappear into prose.
 | `migration` | `migrateTo3`, resume, rollback, receipt validation | original IDs/full-journal staging/atomic commit/recovery | T02A/T02 |
 | `continuity` | inspect, top-level handoff, history/drill-down | closure/live context | T03 |
 | `graphify` | observe + version-qualified operations | tokenizer/temp/runner/effects | T04 |
-| `package-gate` | classified distributable/repo-control inventories + validator cases | reject-before-exclusion, immutable-fixture hashes | T00P |
+| `package-gate` | bounded Git-first exact inventories + bounded actual npm-pack payload | no recursive enumeration; reject missing/extra/untracked/runtime/link cases before acceptance | T00Q |
 | `package` | SKILL/references/examples/validator | parity/inventory | T05 |
 | `verification` | case registry + independent/security reviews | counts/status | T01Z/T06 |
 
-T00P package gate commits first; blocked T02A review then resumes, followed by T01Z.
-T02/T03 run in wave 13; T04 follows T03 only to serialize the shared mechanical
+T00P is terminal failed evidence only. T00Q package gate commits first; blocked T02A
+review then resumes, followed by T01Z. T02/T03 run in wave 14; T04 follows T03 only
+to serialize the shared mechanical
 inventory delta. Missing upstream seam is BLOCKED/replan, never a shadow parser,
 schema, validator or unclassified path exception.
 
@@ -1325,7 +1381,8 @@ schema, validator or unclassified path exception.
 | R93–R94 | T05, T06 | exact package layout/parity/inventory |
 | R95–R103 | T01Z, T02–T06 | non-empty suites, OS evidence, reviews, final audit |
 | R104 | T05, T06 | six-field update workflow + process audit |
-| D29 | T00P | package gate reaches tests before T02A review; registrations remain explicit |
+| D29 | T00P failed evidence → T00Q | package gate reaches tests before T02A review; registrations remain explicit |
+| D30 | T00Q, T03, T04, T06 | bounded Git-first exact set + bounded actual pack payload; failed recursive candidate remains non-authorizing |
 
 ## Stop condition
 

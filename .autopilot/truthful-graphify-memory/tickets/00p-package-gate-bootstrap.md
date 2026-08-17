@@ -2,8 +2,9 @@
 
 **Требования:** R17i, R21, R65, R93–R95, R98, R99, D29
 **Blocked by:** 01Y
+**Superseded by:** 00Q (changed Git-first architecture; this record remains terminal evidence)
 **Волна:** 10
-**Status:** pending
+**Status:** failed (repairs 2/2 exhausted; no accepted implementation commit)
 **Зона:** `scripts/package-inventory.mjs` · `scripts/validate-package.mjs` · `scripts/test-validate-package.mjs` · `package.json` · `package-lock.json` only when mechanically required by the package-script change
 
 ## Outcome
@@ -22,6 +23,23 @@ Skill v2/core, 1 `docs/research`). Mutable-source SHA pins for
 `project-memory.mjs`/`test-project-memory.mjs` would fail next. `audit:dev` exited 0
 with 0 vulnerabilities and the isolated historical core file-run reported 23/23;
 neither accepts T02A or repairs the package gate.
+
+## Terminal result
+
+The final author candidate reported `26 found / 25 passed / 0 failed / 1 skipped`;
+the single skip was Windows symlink creation denied with `EPERM`. Syntax and exact
+diff checks passed. These are preserved author facts, not independent acceptance.
+
+After repairs `2/2`, independent review still proved two blockers:
+
+- reverse Git coverage was absent: a tracked `EXTRA` omitted from the classified
+  contract was accepted;
+- recursive directory enumeration was unbounded before the 2048-entry guard.
+
+No T00P implementation commit exists. `implementationAccepted=false`,
+`securityAccepted=false`, and `userAccepted=false`. The uncommitted package-gate
+bytes remain candidate input for T00Q only and cannot authorize T02A or any truth,
+verification, freshness or acceptance status.
 
 ## Acceptance
 
@@ -62,5 +80,5 @@ VERIFIED: <targeted cases/check reachability/audit actually run>
 EVIDENCE: <found/executed/passed/failed/skipped + exact gate stage>
 FAILURES: <including downstream test result>
 UNKNOWNS: <unclassified/future registration/platform gaps>
-NEXT: fresh T02A review only after committed gate
+NEXT: T00Q changed-architecture implementation; fresh T02A review only after its committed gate
 ```

@@ -2,7 +2,7 @@
 
 **Требования:** R19, R21, R22–R75, R79–R82, R84, R91, R95, R96, R98, R99, D22, D23, D27
 **Blocked by:** 02A
-**Волна:** 12
+**Волна:** 13
 **Status:** pending
 **Зона:** `.codex/skills/project-memory/scripts/project-memory.mjs` · `.codex/skills/project-memory/scripts/lib/core/` · successor v3 event/projection/inspect schemas and init template · `.codex/skills/project-memory/scripts/test-project-memory.mjs` · registered core/journal-races registry/tests
 

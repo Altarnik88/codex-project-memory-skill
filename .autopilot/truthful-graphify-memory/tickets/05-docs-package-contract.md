@@ -2,7 +2,7 @@
 
 **Требования:** R01–R03, R09–R14, R17i, R18i, R21, R43, R65, R72, R83–R85, R93, R94, R100, R104, D07–D11, D21, D23–D25, D27
 **Blocked by:** 02, 03, 04
-**Волна:** 15
+**Волна:** 16
 **Status:** pending
 **Зона:** `.codex/skills/project-memory/SKILL.md` · `.codex/skills/project-memory/references/schema.md` · `.codex/skills/project-memory/references/security-workflow.md` · `.codex/skills/project-memory/references/v2-design-rationale.md` · `.codex/skills/project-memory/agents/openai.yaml` · `README.md` · `SECURITY.md` · `examples/` · `.graphifyignore` · `scripts/validate-package.mjs` · `package.json` · `package-lock.json`
 

@@ -1,8 +1,8 @@
 # 04 — Strictly optional Graphify v0.9.45 observation and isolated orientation
 
-**Требования:** R09, R13, R17i, R18i, R21, R63, R65, R80, R82–R91, R97, R98, D06, D10, D11, D24, D25, D28, D29
+**Требования:** R09, R13, R17i, R18i, R21, R63, R65, R80, R82–R91, R97, R98, D06, D10, D11, D24, D25, D28–D30
 **Blocked by:** 01Z, 03 (03 serializes the shared inventory delta; no functional truth dependency)
-**Волна:** 14
+**Волна:** 15
 **Status:** pending (preserved candidate-WIP; successor acceptance not started)
 **Candidate started:** `2026-08-17T15:42:57.515+03:00`
 **Historical baseline:** T01Y `4bb55b3ba54800f2a0b07ee7b1182cb7f3134dec`; successor waits for T01Z
@@ -21,7 +21,7 @@ version confused with CLI version, stamp mutation only warned not detected,
 output-cap test conflicts with zero-partial-stdout. Preserve candidate bytes and
 replace those claims; do not call old 4-file suite acceptance.
 
-T00P classifies accepted HEAD only; it does not register or accept present Graphify
+T00Q classifies the exact Git/pack set only; it does not register or accept present Graphify
 candidate paths. T04 runs after T03 solely so their mechanical inventory edits do
 not race; registration remains part of T04 acceptance, never truth evidence.
 

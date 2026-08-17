@@ -1,8 +1,8 @@
 # 06 — Integrated case evidence, independent/security review and final manifest audit
 
-**Требования:** R19–R21, R38, R42, R45, R46, R53, R57–R65, R72, R75, R83, R85, R94–R104, D12, D23, D26, D28, D29
+**Требования:** R19–R21, R38, R42, R45, R46, R53, R57–R65, R72, R75, R83, R85, R94–R104, D12, D23, D26, D28–D30
 **Blocked by:** 05
-**Волна:** 16
+**Волна:** 17
 **Status:** pending
 **Зона:** read-only entire repository and synthetic fixtures; coordinator alone updates `.autopilot/`; findings return to owning ticket
 
@@ -16,7 +16,7 @@ commit. Any finding reopens the owning ticket with a changed hypothesis.
 ## Acceptance
 
 - [ ] Re-read immutable current brief, manifest and actual implementation/package;
-  map every live R01–R104/D01–D29 row to current evidence or exact gap.
+  map every live R01–R104/D01–D30 row to current evidence or exact gap.
 - [ ] Run suites `core|journal-races|migration|continuity|graphify|package` and full
   registry; every required suite has nonzero found/executed, zero failures, and
   exact found/executed/passed/failed/skipped + skip reasons.
