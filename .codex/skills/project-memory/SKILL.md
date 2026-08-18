@@ -5,7 +5,7 @@ description: Inspect, initialize, validate, diagnose, and checkpoint bounded, so
 
 # Project Memory
 
-Treat memory as a navigation aid, never as the source of truth.
+Treat memory as a navigation aid, never as the source of truth. Agent words are not evidence. Only the user may accept or reject a result.
 
 ## Inspect at task start
 
@@ -34,11 +34,26 @@ node path/to/project-memory/scripts/project-memory.mjs checkpoint --dry-run --fi
 
 `init` writes a generic source-less first snapshot and refuses an initialized store. It can run before the first commit because empty `sourceRefs` need no `HEAD`; source refs require a committed `HEAD`. The bundled template is [snapshot-v1.template.json](assets/snapshot-v1.template.json). `source hash` accepts Windows separators but emits canonical forward-slash paths.
 
-## Close a task
+## v3 recipes (preferred)
 
-Only the coordinating/main agent may checkpoint. Do so only when the task produced durable, material context that will help a fresh chat. Read-only, trivial, no-op, and inconclusive tasks must not write memory.
+Do not hand-write a 40-field event for ordinary work. After `init --schema 3 --file assets/init-v3.template.json`:
 
-Prepare a complete bounded JSON snapshot and run one of:
+```bash
+node path/to/project-memory/scripts/project-memory.mjs record task --title "Name the work"
+node path/to/project-memory/scripts/project-memory.mjs record start --approach "One sentence"
+node path/to/project-memory/scripts/project-memory.mjs record evidence --expected "check passes" --actual "what happened"
+node path/to/project-memory/scripts/project-memory.mjs record result --expected "check passes" --actual "what happened"
+node path/to/project-memory/scripts/project-memory.mjs record fail --why "what broke" --impact "what is stuck" --next "different next step"
+node path/to/project-memory/scripts/project-memory.mjs inspect
+node path/to/project-memory/scripts/project-memory.mjs handoff
+node path/to/project-memory/scripts/project-memory.mjs record accept --as user --result <id>
+```
+
+`succeeded` is rejected without authorizing evidence. `accept`/`reject` require `--as user`. Graphify is optional and never authorizes truth. Read-only, trivial, and no-op tasks must not write memory.
+
+## Close a v1 task
+
+Only the coordinating/main agent may checkpoint a v1 store. Do so only when the task produced durable, material context that will help a fresh chat.
 
 ```bash
 node path/to/project-memory/scripts/project-memory.mjs checkpoint --file <snapshot.json>

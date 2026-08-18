@@ -9,9 +9,10 @@ import { assertMutationAllowed, detectStoreVersion, readV2Journal } from './stor
 import { handleMigrationCommand } from '../migration/index.mjs';
 import { handleGraphifyCommand } from '../graphify/index.mjs';
 import { handleInspectCommand } from '../continuity/index.mjs';
+import { handleV3Command } from './cli-v3.mjs';
 
 const VERSION = '2.0.0';
-const USAGE = 'usage: project-memory.mjs <init|event|record|inspect|validate|history|doctor|migrate|graphify>';
+const USAGE = 'usage: project-memory.mjs <init|record|inspect|history|handoff|validate|doctor|rebuild|migrate|graphify>';
 export const MAX_INPUT_BYTES = 64 * 1024;
 const MAIN_IO_KEYS = new Set([
   'stdin', 'stdout', 'stderr', 'clock', 'git',
@@ -111,6 +112,9 @@ function parse(argv) {
     positionals: [], root: process.cwd(), rootExplicit: false, file: null, stdin: false,
     dryRun: false, json: false, tail: 10, subject: null, handoff: null, schema: null, to: null,
     migrationAction: 'start', graph: null, timeoutMs: 10000,
+    title: null, task: null, attempt: null, as: null, why: null, result: null, approach: null,
+    expected: null, actual: null, impact: null, criterion: null, goal: null, execution: null,
+    next: null, blocked: false,
     delimiter: delimiterIndex !== -1, passthrough,
     seen: new Set(),
   };
@@ -143,6 +147,21 @@ function parse(argv) {
       options.timeoutMs = Number(takeValue('--timeout-ms requires a value'));
       if (!Number.isInteger(options.timeoutMs) || options.timeoutMs < 1000 || options.timeoutMs > 30000) throw new MemoryError('--timeout-ms must be 1000..30000');
     }
+    else if (value === '--title') { mark(value); options.title = takeValue('--title requires a value'); }
+    else if (value === '--task') { mark(value); options.task = takeValue('--task requires an ID'); }
+    else if (value === '--attempt') { mark(value); options.attempt = takeValue('--attempt requires an ID'); }
+    else if (value === '--as') { mark(value); options.as = takeValue('--as requires an actor kind'); }
+    else if (value === '--why') { mark(value); options.why = takeValue('--why requires a value'); }
+    else if (value === '--result') { mark(value); options.result = takeValue('--result requires an ID'); }
+    else if (value === '--approach') { mark(value); options.approach = takeValue('--approach requires a value'); }
+    else if (value === '--expected') { mark(value); options.expected = takeValue('--expected requires a value'); }
+    else if (value === '--actual') { mark(value); options.actual = takeValue('--actual requires a value'); }
+    else if (value === '--impact') { mark(value); options.impact = takeValue('--impact requires a value'); }
+    else if (value === '--criterion') { mark(value); options.criterion = takeValue('--criterion requires an ID'); }
+    else if (value === '--goal') { mark(value); options.goal = takeValue('--goal requires an ID'); }
+    else if (value === '--execution') { mark(value); options.execution = takeValue('--execution requires a value'); }
+    else if (value === '--next') { mark(value); options.next = takeValue('--next requires a value'); }
+    else if (value === '--blocked') { mark(value); options.blocked = true; }
     else if (value.startsWith('-') && value !== '--version') throw new MemoryError('unknown argument');
     else options.positionals.push(requireCliToken(value));
   }
@@ -215,7 +234,11 @@ async function dispatchCommandHandler(resolveIo, property, fallback, context, ar
 }
 
 function scanInvocation(argv) {
-  const valueFlags = new Set(['--root', '--file', '--tail', '--subject', '--handoff', '--schema', '--to', '--graph', '--timeout-ms']);
+  const valueFlags = new Set([
+    '--root', '--file', '--tail', '--subject', '--handoff', '--schema', '--to', '--graph', '--timeout-ms',
+    '--title', '--task', '--attempt', '--as', '--why', '--result', '--approach', '--expected', '--actual',
+    '--impact', '--criterion', '--goal', '--execution', '--next',
+  ]);
   const flags = new Set();
   let command; let rootValue; let delimiter = false;
   for (let index = 0; index < argv.length; index += 1) {
@@ -240,7 +263,7 @@ export function isV2Invocation(argv) {
   if (routing.flags.has('--version')) return true;
   if (routing.flags.has('--resume') || routing.flags.has('--rollback')) return true;
   if (routing.flags.has('--graph') || routing.flags.has('--timeout-ms') || routing.delimiter) return true;
-  if (['event', 'record', 'migrate', 'graphify'].includes(command)) return true;
+  if (['event', 'record', 'migrate', 'graphify', 'handoff', 'rebuild'].includes(command)) return true;
   if (command === 'init' && routing.flags.has('--schema')) return true;
   if (command === 'inspect' && ['--json', '--subject', '--handoff'].some((flag) => routing.flags.has(flag))) return true;
   if (command === 'history' && ['--json', '--subject', '--handoff'].some((flag) => routing.flags.has(flag))) return true;
@@ -250,7 +273,7 @@ export function isV2Invocation(argv) {
     const candidate = explicit ? path.resolve(routing.rootValue) : process.cwd();
     const root = resolveRoot(candidate, explicit);
     const version = detectStoreVersion(root);
-    return command === 'init' ? version === 'interrupted-migration' : [2, 'interrupted-migration'].includes(version);
+    return command === 'init' ? version === 'interrupted-migration' : [2, 3, 'interrupted-migration'].includes(version);
   } catch {
     return true;
   }
@@ -270,9 +293,28 @@ export async function main(argv, io = {}) {
     if (command === 'event' && subcommand === 'template' && rest.length === 1) { assertAllowedFlags(options, []); write(resolveIo, 'stdout', JSON.stringify(createDraftTemplate(rest[0]))); return 0; }
     if (command === 'event' && subcommand === 'lint' && rest.length === 0) { assertAllowedFlags(options, ['--file']); if (!options.file) throw new MemoryError('event lint requires --file'); validateDraftShape(readJsonFile(options.file, 'event draft')); write(resolveIo, 'stdout', 'event lint: ok'); return 0; }
     const root = resolveRoot(options.root, options.rootExplicit);
-    const routedStoreVersion = ['init', 'inspect', 'validate', 'history', 'doctor', 'checkpoint'].includes(command)
+    const routedStoreVersion = ['init', 'inspect', 'validate', 'history', 'doctor', 'checkpoint', 'handoff', 'rebuild', 'record'].includes(command)
       ? detectStoreVersion(root)
       : null;
+    if (options.schema === 3 || routedStoreVersion === 3) {
+      const buffered = [];
+      const writeBuffered = (channel, value) => { buffered.push({ channel, value }); };
+      const exitCode = await handleV3Command({
+        command,
+        subcommand,
+        options,
+        root,
+        write: writeBuffered,
+        clock: resolveIo('clock', () => () => new Date()),
+        readInput: (file, label, stdin = false) => (stdin
+          ? resolveIo('stdin', () => readStdinBounded())
+          : JSON.stringify(readJsonFile(file, label))),
+      });
+      if (exitCode === 0) {
+        for (const entry of buffered) write(resolveIo, entry.channel, entry.value);
+      }
+      return exitCode;
+    }
     if (command === 'init') {
       assertAllowedFlags(options, ['--root', '--schema', '--file']);
       assertMutationAllowed(root);

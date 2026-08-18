@@ -316,6 +316,7 @@ export function detectStoreVersion(root) {
   if (lf < 0) throw new MemoryError('journal has no committed event', 3);
   let first;
   try { first = JSON.parse(raw.subarray(0, lf).toString('utf8')); } catch { throw new MemoryError('first journal event is not valid JSON', 3); }
+  if (first?.schemaVersion === 3) return 3;
   if (first?.schemaVersion === 2) return 2;
   if (first?.snapshot?.schemaVersion === 1) return 1;
   throw new MemoryError('unknown project-memory journal version', 3);
