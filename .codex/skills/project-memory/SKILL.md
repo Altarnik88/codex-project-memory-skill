@@ -51,6 +51,28 @@ node path/to/project-memory/scripts/project-memory.mjs record accept --as user -
 
 `succeeded` is rejected without authorizing evidence. `accept`/`reject` require `--as user`. Graphify is optional and never authorizes truth. Read-only, trivial, and no-op tasks must not write memory.
 
+## Coordinator protocol
+
+Project Memory is the truth, history, and quality loop. A Coordinator is the execution loop. Memory does not start processes or interview the user. Coordinator does not edit `HISTORY.ndjson` or `CURRENT.json`; it only uses this helper.
+
+If Goal, Criteria, or TaskAccumulator are missing, `inspect ready` says so and stops. It does not ask product questions.
+
+```bash
+node path/to/project-memory/scripts/project-memory.mjs inspect ready --json
+node path/to/project-memory/scripts/project-memory.mjs inspect wave --json --file agents.json
+node path/to/project-memory/scripts/project-memory.mjs record packet --task <id>
+node path/to/project-memory/scripts/project-memory.mjs record assign --task <id>
+node path/to/project-memory/scripts/project-memory.mjs record start --approach "One sentence"
+node path/to/project-memory/scripts/project-memory.mjs record report --execution partial
+node path/to/project-memory/scripts/project-memory.mjs record context --next "Exact next step"
+node path/to/project-memory/scripts/project-memory.mjs record verify --as subagent --result <id> --found 1 --executed 1 --passed 1
+node path/to/project-memory/scripts/project-memory.mjs record release --assignment <id>
+```
+
+Assignment is not completion. Attempt success is not verification. Verification is not freshness. Freshness is not user acceptance. A later actor continues with a new Attempt.
+
+Details: [coordination.md](references/coordination.md), [task-accumulator.md](references/task-accumulator.md), [scheduling.md](references/scheduling.md), [context-rollover.md](references/context-rollover.md), [verification-swarm.md](references/verification-swarm.md).
+
 ## Close a v1 task
 
 Only the coordinating/main agent may checkpoint a v1 store. Do so only when the task produced durable, material context that will help a fresh chat.

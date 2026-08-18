@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { MemoryError } from './domain-v3.mjs';
-import { appendV3 } from './journal-v3.mjs';
+import { MemoryError, buildEnvelopeV3, foldV3 } from './domain-v3.mjs';
+import { captureAuthoritativeInput } from './input-v3.mjs';
+import { appendV3, readV3Journal } from './journal-v3.mjs';
 
 function slug(value) {
   const normalized = String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -57,8 +58,21 @@ export function recipeTask(store, options, { clock } = {}) {
         title: options.title || 'Untitled task',
         scope: options.scope || options.title || 'Untitled task',
         owner: options.actor.id,
-        criterionIds: [criterionId],
-        userFacing: true,
+        criterionIds: options.criterionIds || [criterionId],
+        userFacing: options.userFacing !== false,
+        ...(options.priority ? { priority: options.priority } : {}),
+        ...(options.size ? { size: options.size } : {}),
+        ...(options.complexity ? { complexity: options.complexity } : {}),
+        ...(options.risk ? { risk: options.risk } : {}),
+        ...(options.capabilities ? { requiredCapabilities: options.capabilities } : {}),
+        ...(options.pathOwnership ? { pathOwnership: options.pathOwnership } : {}),
+        ...(options.dependencyIds ? { dependencyIds: options.dependencyIds } : {}),
+        ...(options.moduleId ? { moduleId: options.moduleId } : {}),
+        class: options.class ?? 'unclassified',
+        ...(options.enablesTaskIds ? { enablesTaskIds: options.enablesTaskIds } : {}),
+        ...(options.acceptanceCriteria ? { acceptanceCriteria: options.acceptanceCriteria } : {}),
+        ...(options.focusedVerification ? { focusedVerification: options.focusedVerification } : {}),
+        ...(options.sourceContext ? { sourceContext: options.sourceContext } : {}),
       },
     },
   });
@@ -103,7 +117,12 @@ export function recipeEvidence(store, options, { clock } = {}) {
   const evidenceId = options.id || `evidence-${randomUUID().slice(0, 12)}`;
   const actual = options.actual || options.stdout || 'observed';
   const expected = options.expected || 'command succeeds';
-  const passed = options.exitCode === undefined || Number(options.exitCode) === 0;
+  const hasExitCode = options.exitCode !== undefined && options.exitCode !== null;
+  const kind = options.kind || (hasExitCode ? 'command' : 'agent_report');
+  const passed = hasExitCode && Number(options.exitCode) === 0;
+  const authorizing = options.authorizing !== false
+    && passed
+    && (kind === 'command' || kind === 'test');
   return draftJson({
     eventType: 'evidence.recorded',
     occurredAt: iso(clock),
@@ -117,7 +136,7 @@ export function recipeEvidence(store, options, { clock } = {}) {
     payload: {
       evidence: {
         evidenceId,
-        kind: options.kind || 'command',
+        kind,
         source: options.source || options.command || 'manual',
         expected,
         actual: String(actual).slice(0, 500),
@@ -125,11 +144,11 @@ export function recipeEvidence(store, options, { clock } = {}) {
         actor: options.actor,
         verifier: options.verifier || options.actor,
         method: options.method || 'command-capture',
-        outcome: passed ? 'passed' : 'failed',
+        outcome: hasExitCode ? (passed ? 'passed' : 'failed') : 'observed',
         criterionIds: options.criterion ? [options.criterion] : (task?.criterionIds ?? []),
         ...(task ? { taskId: task.taskId } : {}),
         ...(options.head ? { commit: options.head } : {}),
-        authorizing: options.authorizing !== false && passed,
+        authorizing,
         limitations: options.limitations || ['Captured output is truncated and hashed; raw logs are not stored.'],
       },
     },
@@ -310,11 +329,267 @@ export function recipeAccept(store, options, { clock } = {}) {
 }
 
 export function applyRecipes(root, drafts, options) {
+  const store = readV3Journal(root);
+  let events = store.events;
+  let state = store.state;
+  const recordedAt = iso(options?.clock);
+  const workspaceAtRecord = options?.workspace ?? {
+    head: 'unavailable',
+    branch: 'unknown',
+    dirty: false,
+    statusFingerprint: sha(`unavailable:${recordedAt}`),
+    fingerprintPartial: true,
+    capturedAt: recordedAt,
+  };
+  for (const draftInput of drafts) {
+    const draft = captureAuthoritativeInput(draftInput);
+    const last = events.at(-1);
+    const event = buildEnvelopeV3(draft, {
+      epochId: last.epochId,
+      sequence: last.sequence + 1,
+      recordedAt,
+      workspaceAtRecord,
+      previousEventHash: last.eventHash,
+      state,
+    });
+    events = [...events, event];
+    state = foldV3(events);
+  }
   const receipts = [];
   for (const draft of drafts) {
     receipts.push(appendV3(root, draft, options));
   }
   return receipts;
+}
+
+export function recipePacket(store, options, { clock } = {}) {
+  const taskIds = options.taskIds || (options.task ? [options.task] : []);
+  if (!taskIds.length) throw new MemoryError('record packet requires task ids', 2);
+  const packetId = options.packet || `packet-${slug(taskIds.join('-'))}`;
+  const tasks = taskIds.map((taskId) => {
+    const task = store.state.tasks.find((item) => item.taskId === taskId);
+    if (!task) throw new MemoryError(`packet task ${taskId} is unknown`, 2);
+    return task;
+  });
+  return draftJson({
+    eventType: 'work_package.recorded',
+    occurredAt: iso(clock),
+    actor: options.actor,
+    subject: { type: 'work_package', id: packetId },
+    supersedes: [],
+    contradicts: [],
+    evidenceRefs: [],
+    sensitivity: 'internal',
+    payload: {
+      packet: {
+        packetId,
+        taskIds,
+        weight: options.weight ?? tasks.reduce((sum, item) => {
+          const weights = { XS: 1, S: 2, M: 4, L: 8 };
+          return sum + (weights[item.size] ?? 4);
+        }, 0),
+        prerequisites: [...new Set(tasks.flatMap((item) => item.dependencyIds ?? []))],
+        allowedPaths: [...new Set(tasks.flatMap((item) => item.pathOwnership ?? []))],
+        requiredCapabilities: [...new Set(tasks.flatMap((item) => item.requiredCapabilities ?? item.capabilities ?? []))],
+        riskCeiling: tasks.some((item) => item.risk === 'critical')
+          ? 'critical'
+          : tasks.some((item) => item.risk === 'significant') ? 'significant' : 'routine',
+      },
+    },
+  });
+}
+
+export function recipeAssign(store, options, { clock } = {}) {
+  const taskIds = options.taskIds || (options.task ? [options.task] : []);
+  if (!taskIds.length) throw new MemoryError('record assign requires a task', 2);
+  const packetId = options.packet || `packet-${slug(taskIds.join('-'))}`;
+  const assignmentId = options.assignment || `assignment-${slug(packetId)}-${store.state.assignments.length + 1}`;
+  const actorId = options.assignee || options.actor.id;
+  return draftJson({
+    eventType: 'assignment.recorded',
+    occurredAt: iso(clock),
+    actor: options.actor,
+    subject: { type: 'assignment', id: assignmentId },
+    taskId: taskIds[0],
+    supersedes: [],
+    contradicts: [],
+    evidenceRefs: [],
+    sensitivity: 'internal',
+    payload: {
+      assignment: {
+        assignmentId,
+        packetId,
+        taskIds,
+        actorId,
+        generation: store.events.length + 1,
+        pathOwnership: options.pathOwnership
+          || [...new Set(taskIds.flatMap((taskId) => (
+            store.state.tasks.find((item) => item.taskId === taskId)?.pathOwnership ?? []
+          )))],
+      },
+    },
+  });
+}
+
+export function recipeRelease(store, options, { clock } = {}) {
+  const assignment = options.assignment
+    ? store.state.assignments.find((item) => item.assignmentId === options.assignment)
+    : [...store.state.assignments].reverse().find((item) => item.state === 'held');
+  if (!assignment) throw new MemoryError('record release requires an assignment', 2);
+  return draftJson({
+    eventType: 'assignment.released',
+    occurredAt: iso(clock),
+    actor: options.actor,
+    subject: { type: 'assignment', id: assignment.assignmentId },
+    supersedes: [],
+    contradicts: [],
+    evidenceRefs: [],
+    sensitivity: 'internal',
+    payload: {
+      assignmentId: assignment.assignmentId,
+      reason: options.why || 'assignment released',
+    },
+  });
+}
+
+export function recipeAttemptReport(store, options, { clock } = {}) {
+  const attempt = options.attempt
+    ? store.state.attempts.find((item) => item.attemptId === options.attempt)
+    : requireActive(store, 'attempt');
+  if (!attempt) throw new MemoryError('attempt is unknown', 2);
+  return draftJson({
+    eventType: 'attempt.reported',
+    occurredAt: iso(clock),
+    actor: options.actor,
+    subject: { type: 'attempt', id: attempt.attemptId },
+    taskId: attempt.taskId,
+    supersedes: [],
+    contradicts: [],
+    evidenceRefs: [],
+    sensitivity: 'internal',
+    payload: {
+      report: {
+        attemptId: attempt.attemptId,
+        execution: options.execution || 'partial',
+        summary: options.actual || options.why || 'Attempt report',
+        authorizing: false,
+      },
+    },
+  });
+}
+
+export function recipeVerify(store, options, { clock } = {}) {
+  const result = options.result
+    ? store.state.results.find((item) => item.resultId === options.result)
+    : store.state.results.at(-1);
+  if (!result) throw new MemoryError('record verify requires a result', 2);
+  if (options.actor.id === result.actor.id || options.actor.runId && options.actor.runId === result.actor.runId) {
+    throw new MemoryError('a subagent cannot independently verify its own work', 2);
+  }
+  const requiredCounts = ['found', 'executed', 'passed', 'failed'];
+  if (requiredCounts.some((key) => options[key] === undefined || options[key] === null)) {
+    throw new MemoryError('record verify requires explicit found, executed, passed, and failed counts', 2);
+  }
+  const verificationId = options.id || `verification-${randomUUID().slice(0, 12)}`;
+  const found = Number(options.found);
+  const executed = Number(options.executed);
+  const passed = Number(options.passed);
+  const failed = Number(options.failed);
+  const skipped = Number(options.skipped ?? 0);
+  return draftJson({
+    eventType: 'verification.recorded',
+    occurredAt: iso(clock),
+    actor: options.actor,
+    subject: { type: 'verification', id: verificationId },
+    taskId: result.taskId,
+    supersedes: [],
+    contradicts: [],
+    evidenceRefs: result.evidenceIds,
+    sensitivity: 'internal',
+    payload: {
+      report: {
+        verificationId,
+        resultId: result.resultId,
+        verifier: options.actor,
+        criterionIds: result.criterionIds,
+        method: options.method || 'independent-command',
+        expected: options.expected || result.expected,
+        actual: options.actual || result.actual,
+        command: options.command || options.source || 'verification',
+        exitCode: options.exitCode === undefined ? 0 : Number(options.exitCode),
+        verifiedAt: iso(clock),
+        limitations: options.limitations || ['Bounded verification output only'],
+        outcome: found >= 1 && executed >= 1 && passed >= 1 && failed === 0 ? 'passed' : 'failed',
+        counts: { found, executed, passed, failed, skipped },
+        skipReasons: options.skipReasons || [],
+      },
+    },
+  });
+}
+
+export function recipeContextHandoff(store, options, { clock } = {}) {
+  const task = options.task
+    ? store.state.tasks.find((item) => item.taskId === options.task)
+    : store.state.tasks.at(-1);
+  if (!task) throw new MemoryError('context handoff requires a task', 2);
+  const handoffId = options.handoff || `handoff-${slug(task.taskId)}-${randomUUID().slice(0, 8)}`;
+  const assignment = store.state.assignments.find((item) => item.state === 'held' && item.taskIds.includes(task.taskId));
+  return draftJson({
+    eventType: 'context_handoff.recorded',
+    occurredAt: iso(clock),
+    actor: options.actor,
+    subject: { type: 'context_handoff', id: handoffId },
+    taskId: task.taskId,
+    supersedes: [],
+    contradicts: [],
+    evidenceRefs: options.evidence ? [options.evidence] : [],
+    sensitivity: 'internal',
+    payload: {
+      handoff: {
+        handoffId,
+        taskId: task.taskId,
+        packetId: assignment?.packetId,
+        assignmentId: assignment?.assignmentId,
+        lastCompletedStep: options.approach || 'last safe atomic step',
+        actualState: options.actual || 'partial work preserved',
+        changedPaths: options.pathOwnership || task.pathOwnership || [],
+        evidenceIds: options.evidence ? [options.evidence] : [],
+        approaches: options.approaches || [options.approach].filter(Boolean),
+        errors: options.errors || [],
+        failedHypotheses: options.failedHypotheses || [],
+        limitations: options.limitations || ['No raw diffs or secrets stored'],
+        nextStep: options.next || 'continue with a new actor and a new attempt',
+      },
+    },
+  });
+}
+
+export function recipeBacklog(store, options, { clock } = {}) {
+  const task = options.task
+    ? store.state.tasks.find((item) => item.taskId === options.task)
+    : store.state.tasks.at(-1);
+  if (!task) throw new MemoryError('record backlog requires a task', 2);
+  return draftJson({
+    eventType: 'backlog.parked',
+    occurredAt: iso(clock),
+    actor: options.actor,
+    subject: { type: 'task', id: task.taskId },
+    taskId: task.taskId,
+    supersedes: [],
+    contradicts: [],
+    evidenceRefs: [],
+    sensitivity: 'internal',
+    payload: {
+      taskId: task.taskId,
+      reason: options.why || 'optional improvement',
+      source: options.source || options.actor.id,
+      expectedBenefit: options.expected || 'later quality improvement',
+      revisitWhen: options.next || 'after definition of done',
+      criterionIds: task.criterionIds,
+      dependencies: task.dependencyIds ?? [],
+      freshness: 'unknown',
+    },
+  });
 }
 
 export { sha };

@@ -115,6 +115,9 @@ function parse(argv) {
     title: null, task: null, attempt: null, as: null, why: null, result: null, approach: null,
     expected: null, actual: null, impact: null, criterion: null, goal: null, execution: null,
     next: null, blocked: false,
+    priority: null, size: null, complexity: null, risk: null, packet: null, assignment: null,
+    slots: null, found: null, executed: null, passed: null, failed: null, skipped: null,
+    resourceLimit: null,
     delimiter: delimiterIndex !== -1, passthrough,
     seen: new Set(),
   };
@@ -162,6 +165,22 @@ function parse(argv) {
     else if (value === '--execution') { mark(value); options.execution = takeValue('--execution requires a value'); }
     else if (value === '--next') { mark(value); options.next = takeValue('--next requires a value'); }
     else if (value === '--blocked') { mark(value); options.blocked = true; }
+    else if (value === '--priority') { mark(value); options.priority = takeValue('--priority requires a value'); }
+    else if (value === '--size') { mark(value); options.size = takeValue('--size requires a value'); }
+    else if (value === '--complexity') { mark(value); options.complexity = takeValue('--complexity requires a value'); }
+    else if (value === '--risk') { mark(value); options.risk = takeValue('--risk requires a value'); }
+    else if (value === '--packet') { mark(value); options.packet = takeValue('--packet requires an ID'); }
+    else if (value === '--assignment') { mark(value); options.assignment = takeValue('--assignment requires an ID'); }
+    else if (value === '--slots') {
+      mark(value);
+      options.slots = Number(takeValue('--slots requires a value'));
+      if (!Number.isInteger(options.slots) || options.slots < 0 || options.slots > 32) throw new MemoryError('--slots must be 0..32');
+    }
+    else if (value === '--found') { mark(value); options.found = Number(takeValue('--found requires a value')); }
+    else if (value === '--executed') { mark(value); options.executed = Number(takeValue('--executed requires a value')); }
+    else if (value === '--passed') { mark(value); options.passed = Number(takeValue('--passed requires a value')); }
+    else if (value === '--failed') { mark(value); options.failed = Number(takeValue('--failed requires a value')); }
+    else if (value === '--skipped') { mark(value); options.skipped = Number(takeValue('--skipped requires a value')); }
     else if (value.startsWith('-') && value !== '--version') throw new MemoryError('unknown argument');
     else options.positionals.push(requireCliToken(value));
   }
@@ -238,6 +257,8 @@ function scanInvocation(argv) {
     '--root', '--file', '--tail', '--subject', '--handoff', '--schema', '--to', '--graph', '--timeout-ms',
     '--title', '--task', '--attempt', '--as', '--why', '--result', '--approach', '--expected', '--actual',
     '--impact', '--criterion', '--goal', '--execution', '--next',
+    '--priority', '--size', '--complexity', '--risk', '--packet', '--assignment', '--slots',
+    '--found', '--executed', '--passed', '--failed', '--skipped',
   ]);
   const flags = new Set();
   let command; let rootValue; let delimiter = false;

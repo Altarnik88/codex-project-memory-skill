@@ -2,6 +2,16 @@ import { createHash } from 'node:crypto';
 
 import { MemoryError } from './domain-v2.mjs';
 import { canonicalV3, isBrandedV3 } from './input-v3.mjs';
+import { TASK_CLASSES } from './coordination/contract.mjs';
+import {
+  persistedAssignmentPolicy,
+  persistedAgentSatisfies,
+  normalizePersistedAgent,
+  persistedPacketPolicy,
+  persistedEvidenceFreshness,
+  requiredCriterionBacklogViolations,
+  taskOwnershipClaims,
+} from './coordination/persist-policy.mjs';
 
 export { MemoryError };
 
@@ -37,9 +47,12 @@ export const EVENT_TYPES = Object.freeze([
   'goal.declared', 'goal.status_changed',
   'criterion.declared', 'criterion.status_changed',
   'task.planned', 'task.status_changed',
-  'attempt.started', 'attempt.finished',
+  'attempt.started', 'attempt.finished', 'attempt.reported',
   'result.recorded', 'result.superseded',
   'evidence.recorded', 'evidence.reverified',
+  'work_package.recorded', 'verification.recorded',
+  'assignment.recorded', 'assignment.released',
+  'context_handoff.recorded', 'backlog.parked', 'agent.registered',
   'failure.recorded',
   'feedback.recorded', 'feedback.corrected',
   'decision.recorded', 'decision.revised',
@@ -59,6 +72,11 @@ const ACCEPTANCE_SET = new Set(ACCEPTANCE);
 const FRESHNESS_SET = new Set(FRESHNESS);
 const ACTOR_SET = new Set(ACTOR_KINDS);
 const RISK_SET = new Set(RISK_CLASSES);
+const EVIDENCE_KIND_SET = new Set([
+  'git_blob', 'file', 'command', 'test', 'browser_render', 'url',
+  'user_message', 'agent_report', 'graphify_receipt',
+]);
+const AUTHORIZING_EVIDENCE_KIND_SET = new Set(['command', 'test']);
 
 function fail(message, exitCode = 2) {
   throw new MemoryError(message, exitCode);
@@ -152,6 +170,8 @@ export function classifyRisk(eventType, payload = {}) {
   if (eventType === 'migration.receipt_recorded') return 'critical';
   if (eventType === 'result.recorded' || eventType === 'result.superseded') return 'significant';
   if (eventType === 'failure.recorded') return 'significant';
+  if (eventType === 'verification.recorded') return 'significant';
+  if (eventType === 'context_handoff.recorded' || eventType === 'backlog.parked') return 'significant';
   if (eventType === 'evidence.recorded' && payload.evidence?.authorizing === true) return 'significant';
   if (eventType === 'evidence.reverified') return 'significant';
   if (eventType === 'claim.disputed' || eventType === 'conflict.recorded') return 'significant';
@@ -168,6 +188,12 @@ function actor(value, label) {
   if (value.runId !== undefined) id(value.runId, `${label}.runId`);
   if (value.parentRunId !== undefined) id(value.parentRunId, `${label}.parentRunId`);
   if (value.kind === 'external_source') fail('external_source cannot write journal events');
+}
+
+function sameActorIdentity(left, right) {
+  return left?.kind === right?.kind
+    && left?.id === right?.id
+    && (left?.runId ?? null) === (right?.runId ?? null);
 }
 
 function subject(value, label) {
@@ -197,14 +223,25 @@ function requireEntity(state, collection, key, wanted, label) {
   return found;
 }
 
-function authorizingEvidence(state, evidenceIds, { ownerRunId, ownerActorId } = {}) {
+function authorizingEvidence(state, evidenceIds, {
+  ownerRunId, ownerActorId, taskId, criterionIds = [],
+} = {}) {
   if (!Array.isArray(evidenceIds) || evidenceIds.length === 0) return [];
   return evidenceIds.map((evidenceId) => {
     const evidence = requireEntity(state, 'evidence', 'evidenceId', evidenceId, 'evidence');
     if (evidence.kind === 'graphify_receipt' || evidence.authorizing !== true) {
       fail('Graphify or non-authorizing evidence cannot authorize success');
     }
+    if (!AUTHORIZING_EVIDENCE_KIND_SET.has(evidence.kind)) {
+      fail('only command or test evidence can authorize success');
+    }
     if (evidence.outcome !== 'passed') fail('authorizing evidence outcome must be passed');
+    if (taskId && evidence.taskId !== taskId) fail('authorizing evidence must belong to the Result task');
+    if (criterionIds.length && !criterionIds.every((criterionId) => (
+      (evidence.criterionIds ?? []).includes(criterionId)
+    ))) {
+      fail('authorizing evidence must cover the Result criteria');
+    }
     if (ownerRunId && evidence.actor?.runId && evidence.actor.runId === ownerRunId
       && evidence.verifier?.runId === ownerRunId) {
       fail('independent verification requires a different verifier run');
@@ -263,9 +300,20 @@ function validateCriterion(criterion) {
   if (typeof criterion.waivableByUser !== 'boolean') fail('criterion.waivableByUser must be boolean');
 }
 
+function optionalTextList(value, label, { max = MAX_STRING } = {}) {
+  if (value === undefined) return;
+  if (!Array.isArray(value) || value.length > MAX_ITEMS) fail(`${label} is invalid`);
+  value.forEach((item, index) => text(item, `${label}[${index}]`, { max }));
+}
+
 function validateTask(task) {
-  exact(task, ['taskId', 'goalId', 'title', 'scope', 'owner', 'criterionIds', 'userFacing'],
-    ['taskId', 'goalId', 'title', 'scope', 'owner', 'criterionIds', 'userFacing'], 'task');
+  exact(task, [
+    'taskId', 'goalId', 'title', 'scope', 'owner', 'criterionIds', 'userFacing',
+    'dependencyIds', 'capabilities', 'requiredCapabilities', 'pathOwnership', 'ownershipScope',
+    'priority', 'size', 'complexity', 'risk', 'sourceContext', 'acceptanceCriteria',
+    'focusedVerification', 'recommendedNextAction', 'moduleId', 'class', 'enablesTaskIds',
+    'createdAt',
+  ], ['taskId', 'goalId', 'title', 'scope', 'owner', 'criterionIds', 'userFacing'], 'task');
   id(task.taskId, 'task.taskId');
   id(task.goalId, 'task.goalId');
   text(task.title, 'task.title');
@@ -273,15 +321,38 @@ function validateTask(task) {
   id(task.owner, 'task.owner');
   uniqueIds(task.criterionIds, 'task.criterionIds', { min: 1 });
   if (typeof task.userFacing !== 'boolean') fail('task.userFacing must be boolean');
+  optionalIds(task.dependencyIds, 'task.dependencyIds');
+  optionalIds(task.enablesTaskIds, 'task.enablesTaskIds');
+  optionalTextList(task.capabilities, 'task.capabilities', { max: 80 });
+  optionalTextList(task.requiredCapabilities, 'task.requiredCapabilities', { max: 80 });
+  optionalTextList(task.pathOwnership, 'task.pathOwnership', { max: 200 });
+  optionalTextList(task.ownershipScope, 'task.ownershipScope', { max: 200 });
+  optionalTextList(task.acceptanceCriteria, 'task.acceptanceCriteria');
+  optionalTextList(task.focusedVerification, 'task.focusedVerification');
+  if (task.priority !== undefined) enumOf(task.priority, new Set(['blocker', 'core', 'verification', 'backlog']), 'task.priority');
+  if (task.size !== undefined) enumOf(task.size, new Set(['XS', 'S', 'M', 'L', 'XL']), 'task.size');
+  if (task.complexity !== undefined) enumOf(task.complexity, new Set(['low', 'medium', 'high', 'unknown']), 'task.complexity');
+  if (task.risk !== undefined) enumOf(task.risk, RISK_SET, 'task.risk');
+  if (task.sourceContext !== undefined) text(task.sourceContext, 'task.sourceContext');
+  if (task.recommendedNextAction !== undefined) text(task.recommendedNextAction, 'task.recommendedNextAction');
+  if (task.moduleId !== undefined) text(task.moduleId, 'task.moduleId', { max: 80 });
+  if (task.class !== undefined) enumOf(task.class, new Set(TASK_CLASSES), 'task.class');
+  if ((task.enablesTaskIds?.length ?? 0) > 0 && !['wrapper', 'infrastructure'].includes(task.class)) {
+    fail('task.enablesTaskIds is allowed only for wrapper or infrastructure tasks');
+  }
+  if (task.createdAt !== undefined) timestamp(task.createdAt, 'task.createdAt');
+  const ownership = taskOwnershipClaims(task);
+  if (!ownership.ok) fail(ownership.reason);
 }
 
 function validateAttempt(attempt) {
-  exact(attempt, ['attemptId', 'taskId', 'ordinal', 'owner', 'approachId', 'hypothesisId', 'approachSummary'],
+  exact(attempt, ['attemptId', 'taskId', 'ordinal', 'owner', 'ownerRunId', 'approachId', 'hypothesisId', 'approachSummary'],
     ['attemptId', 'taskId', 'ordinal', 'owner', 'approachId', 'hypothesisId', 'approachSummary'], 'attempt');
   id(attempt.attemptId, 'attempt.attemptId');
   id(attempt.taskId, 'attempt.taskId');
   if (!Number.isSafeInteger(attempt.ordinal) || attempt.ordinal < 1) fail('attempt.ordinal must be a positive integer');
   id(attempt.owner, 'attempt.owner');
+  if (attempt.ownerRunId !== undefined) id(attempt.ownerRunId, 'attempt.ownerRunId');
   id(attempt.approachId, 'attempt.approachId');
   id(attempt.hypothesisId, 'attempt.hypothesisId');
   text(attempt.approachSummary, 'attempt.approachSummary');
@@ -297,7 +368,7 @@ function validateEvidence(evidence) {
     'outcome', 'criterionIds', 'authorizing',
   ], 'evidence');
   id(evidence.evidenceId, 'evidence.evidenceId');
-  text(evidence.kind, 'evidence.kind', { max: 40 });
+  enumOf(evidence.kind, EVIDENCE_KIND_SET, 'evidence.kind');
   text(evidence.source, 'evidence.source');
   text(evidence.expected, 'evidence.expected');
   text(evidence.actual, 'evidence.actual');
@@ -321,6 +392,10 @@ function validateEvidence(evidence) {
     evidence.limitations.forEach((item, index) => text(item, `evidence.limitations[${index}]`));
   }
   if (typeof evidence.authorizing !== 'boolean') fail('evidence.authorizing must be boolean');
+  if (evidence.authorizing === true
+    && (!AUTHORIZING_EVIDENCE_KIND_SET.has(evidence.kind) || evidence.outcome !== 'passed')) {
+    fail('authorizing evidence kind must be a passed command or test');
+  }
   if (evidence.kind === 'graphify_receipt' && evidence.authorizing !== false) {
     fail('Graphify evidence cannot be authorizing');
   }
@@ -361,9 +436,6 @@ function validateResult(result) {
   optionalIds(result.relatedEntityIds, 'result.relatedEntityIds');
   optionalIds(result.derivedFromEventIds, 'result.derivedFromEventIds');
   if (result.acceptance !== 'pending') fail('result.acceptance may only become non-pending through user feedback');
-  if (result.actor.kind === 'subagent' && result.verification === 'passed') {
-    fail('a subagent cannot independently verify its own work');
-  }
 }
 
 function validateFailure(failure) {
@@ -459,6 +531,13 @@ export function emptyProjectStateV3() {
     lessons: [],
     nextActions: [],
     handoffs: [],
+    packages: [],
+    attemptReports: [],
+    verificationReports: [],
+    assignments: [],
+    agents: [],
+    backlogItems: [],
+    contextHandoffs: [],
     migrationReceipts: [],
     graphifyReceipts: [],
     workspaceAtLastEvent: null,
@@ -494,7 +573,9 @@ function applyEvent(state, event) {
         derivedFromEventIds: [event.eventId],
       });
       break;
-    case 'task.planned':
+    case 'task.planned': {
+      const ownership = taskOwnershipClaims(payload.task);
+      if (!ownership.ok) fail(ownership.reason);
       state.tasks.push({
         ...clone(payload.task),
         execution: 'planned',
@@ -503,9 +584,22 @@ function applyEvent(state, event) {
         attemptIds: [],
         resultIds: [],
         failureIds: [],
+        dependencyIds: [...(payload.task.dependencyIds ?? [])],
+        capabilities: [...(payload.task.requiredCapabilities ?? payload.task.capabilities ?? [])],
+        requiredCapabilities: [...(payload.task.requiredCapabilities ?? payload.task.capabilities ?? [])],
+        pathOwnership: [...ownership.claims],
+        ownershipScope: [...ownership.claims],
+        priority: payload.task.priority ?? 'core',
+        size: payload.task.size ?? 'M',
+        complexity: payload.task.complexity ?? 'unknown',
+        risk: payload.task.risk ?? 'routine',
+        class: payload.task.class ?? 'unclassified',
+        enablesTaskIds: [...(payload.task.enablesTaskIds ?? [])],
+        createdAt: payload.task.createdAt ?? event.occurredAt,
         derivedFromEventIds: [event.eventId],
       });
       break;
+    }
     case 'task.status_changed': {
       const task = requireEntity(state, 'tasks', 'taskId', event.subject.id, 'task');
       enumOf(payload.execution, EXECUTION_SET, 'task.execution');
@@ -515,7 +609,12 @@ function applyEvent(state, event) {
       break;
     }
     case 'attempt.started': {
-      const attempt = { ...clone(payload.attempt), execution: 'in_progress', derivedFromEventIds: [event.eventId] };
+      const attempt = {
+        ...clone(payload.attempt),
+        ...(event.actor.runId ? { ownerRunId: event.actor.runId } : {}),
+        execution: 'in_progress',
+        derivedFromEventIds: [event.eventId],
+      };
       state.attempts.push(attempt);
       const task = requireEntity(state, 'tasks', 'taskId', attempt.taskId, 'task');
       task.currentAttemptId = attempt.attemptId;
@@ -594,6 +693,107 @@ function applyEvent(state, event) {
         derivedFromEventIds: [event.eventId],
       });
       break;
+    case 'work_package.recorded': {
+      const tasks = payload.packet.taskIds
+        .map((taskId) => requireEntity(state, 'tasks', 'taskId', taskId, 'task'));
+      const policy = persistedPacketPolicy(payload.packet, tasks);
+      if (!policy.ok) fail(policy.reason);
+      state.packages.push({
+        ...clone(payload.packet),
+        ...policy.normalized,
+        derivedFromEventIds: [event.eventId],
+      });
+      break;
+    }
+    case 'assignment.recorded': {
+      const taskRecords = payload.assignment.taskIds
+        .map((taskId) => requireEntity(state, 'tasks', 'taskId', taskId, 'task'));
+      const packet = requireEntity(state, 'packages', 'packetId', payload.assignment.packetId, 'packet');
+      const policy = persistedAssignmentPolicy({
+        assignment: payload.assignment,
+        packet,
+        tasks: taskRecords,
+        agents: state.agents ?? [],
+        held: state.assignments ?? [],
+      });
+      if (!policy.ok) fail(policy.reason);
+      const assignment = {
+        ...clone(payload.assignment),
+        pathOwnership: [...policy.normalized.pathOwnership],
+        state: 'held',
+        generation: payload.assignment.generation ?? event.sequence,
+        derivedFromEventIds: [event.eventId],
+      };
+      state.assignments.push(assignment);
+      for (const taskId of assignment.taskIds) {
+        const task = requireEntity(state, 'tasks', 'taskId', taskId, 'task');
+        task.assignmentId = assignment.assignmentId;
+        task.assignmentGeneration = assignment.generation;
+        task.owner = assignment.actorId;
+      }
+      break;
+    }
+    case 'assignment.released': {
+      const assignment = requireEntity(state, 'assignments', 'assignmentId', payload.assignmentId, 'assignment');
+      assignment.state = 'released';
+      assignment.releaseReason = payload.reason;
+      assignment.derivedFromEventIds = [...assignment.derivedFromEventIds, event.eventId].slice(-MAX_ITEMS);
+      for (const taskId of assignment.taskIds) {
+        const task = find(state, 'tasks', 'taskId', taskId);
+        if (task?.assignmentId === assignment.assignmentId) {
+          task.assignmentId = null;
+          task.assignmentGeneration = null;
+        }
+      }
+      break;
+    }
+    case 'attempt.reported':
+      state.attemptReports.push({ ...clone(payload.report), derivedFromEventIds: [event.eventId] });
+      break;
+    case 'verification.recorded': {
+      const report = { ...clone(payload.report), derivedFromEventIds: [event.eventId] };
+      state.verificationReports.push(report);
+      const result = find(state, 'results', 'resultId', report.resultId);
+      if (result) {
+        result.verification = report.outcome === 'passed' ? 'passed' : report.outcome === 'failed' ? 'failed' : 'inconclusive';
+        result.verifiedAt = report.verifiedAt;
+        const task = find(state, 'tasks', 'taskId', result.taskId);
+        if (task) task.verification = result.verification;
+      }
+      break;
+    }
+    case 'context_handoff.recorded': {
+      const handoff = { ...clone(payload.handoff), derivedFromEventIds: [event.eventId] };
+      state.contextHandoffs.push(handoff);
+      const assignment = find(state, 'assignments', 'assignmentId', handoff.assignmentId);
+      if (assignment) assignment.state = 'handed_off';
+      const task = find(state, 'tasks', 'taskId', handoff.taskId);
+      if (task && task.execution === 'in_progress') task.execution = 'partial';
+      break;
+    }
+    case 'backlog.parked': {
+      const task = requireEntity(state, 'tasks', 'taskId', payload.taskId, 'task');
+      task.priority = 'backlog';
+      state.backlogItems.push({
+        taskId: payload.taskId,
+        source: payload.source,
+        actorId: event.actor.id,
+        reason: payload.reason,
+        expectedBenefit: payload.expectedBenefit,
+        criterionIds: [...(payload.criterionIds ?? task.criterionIds)],
+        revisitWhen: payload.revisitWhen,
+        dependencies: [...(payload.dependencies ?? task.dependencyIds ?? [])],
+        freshness: payload.freshness ?? 'unknown',
+        derivedFromEventIds: [event.eventId],
+      });
+      break;
+    }
+    case 'agent.registered': {
+      const policy = normalizePersistedAgent(payload.agent);
+      if (!policy.ok) fail(policy.reason);
+      state.agents.push(clone(policy.normalized));
+      break;
+    }
     default:
       fail(`${event.eventType} is not implemented in the MVP reducer`);
   }
@@ -602,7 +802,28 @@ function applyEvent(state, event) {
   state.projectedAt = event.recordedAt;
 }
 
-export function validateDraftV3(draft, state = emptyProjectStateV3()) {
+const REQUIRED_COVERAGE_MUTATIONS = new Set([
+  'task.planned', 'task.status_changed', 'result.recorded', 'failure.recorded', 'backlog.parked',
+]);
+
+function validateProspectiveRequiredCoverage(draft, state, workspaceAtRecord) {
+  if (!REQUIRED_COVERAGE_MUTATIONS.has(draft.eventType)) return;
+  const prospective = clone(state);
+  applyEvent(prospective, {
+    ...draft,
+    eventId: 'event-prospective-required-coverage',
+    recordedAt: draft.occurredAt,
+    workspaceAtRecord: workspaceAtRecord ?? state.workspaceAtLastEvent ?? {},
+  });
+  if (requiredCriterionBacklogViolations(
+    prospective,
+    workspaceAtRecord ?? state.workspaceAtLastEvent ?? {},
+  ).length) {
+    fail('required-criterion-cannot-hide-in-backlog');
+  }
+}
+
+export function validateDraftV3(draft, state = emptyProjectStateV3(), context = {}) {
   if (!isBrandedV3(draft) && (draft === null || typeof draft !== 'object')) fail('v3 draft must be a branded snapshot');
   exact(draft, [
     'eventType', 'occurredAt', 'actor', 'subject', 'goalId', 'taskId',
@@ -674,6 +895,11 @@ export function validateDraftV3(draft, state = emptyProjectStateV3()) {
       exact(draft.payload, ['attempt'], ['attempt'], 'payload');
       validateAttempt(draft.payload.attempt);
       requireEntity(state, 'tasks', 'taskId', draft.payload.attempt.taskId, 'task');
+      if (draft.payload.attempt.owner !== draft.actor.id) fail('Attempt owner must match the event actor');
+      if (draft.payload.attempt.ownerRunId !== undefined
+        && draft.payload.attempt.ownerRunId !== draft.actor.runId) {
+        fail('Attempt owner run must match the event actor run');
+      }
       break;
     case 'attempt.finished':
       exact(draft.payload, ['attemptId', 'execution', 'summary'], ['attemptId', 'execution', 'summary'], 'payload');
@@ -684,19 +910,33 @@ export function validateDraftV3(draft, state = emptyProjectStateV3()) {
     case 'evidence.recorded':
       exact(draft.payload, ['evidence'], ['evidence'], 'payload');
       validateEvidence(draft.payload.evidence);
+      if (!sameActorIdentity(draft.actor, draft.payload.evidence.actor)) {
+        fail('event actor must match the Evidence actor');
+      }
       break;
     case 'result.recorded': {
       exact(draft.payload, ['result'], ['result'], 'payload');
       validateResult(draft.payload.result);
       const result = draft.payload.result;
       requireEntity(state, 'tasks', 'taskId', result.taskId, 'task');
-      requireEntity(state, 'attempts', 'attemptId', result.attemptId, 'attempt');
+      const attempt = requireEntity(state, 'attempts', 'attemptId', result.attemptId, 'attempt');
       requireEntity(state, 'goals', 'goalId', result.goalId, 'goal');
+      if (attempt.taskId !== result.taskId) fail('Result task must match its Attempt task');
+      if (result.actor.id !== attempt.owner) fail('Result actor must match the Attempt owner');
+      if (attempt.ownerRunId && result.actor.runId !== attempt.ownerRunId) {
+        fail('Result actor run must match the Attempt owner run');
+      }
+      if (!sameActorIdentity(draft.actor, result.actor)) fail('event actor must match the Result actor');
+      if (result.verification === 'passed') {
+        fail('verification=passed requires verification.recorded with VerificationReport counts');
+      }
       if (result.execution === 'succeeded') {
         if (result.evidenceIds.length < 1) fail('succeeded requires authorizing evidence');
         authorizingEvidence(state, result.evidenceIds, {
           ownerRunId: result.verification === 'passed' ? result.actor.runId : undefined,
           ownerActorId: result.verification === 'passed' ? result.actor.id : undefined,
+          taskId: result.taskId,
+          criterionIds: result.criterionIds,
         });
       }
       if (result.verification === 'passed') {
@@ -704,6 +944,8 @@ export function validateDraftV3(draft, state = emptyProjectStateV3()) {
         authorizingEvidence(state, result.evidenceIds, {
           ownerRunId: result.actor.runId,
           ownerActorId: result.actor.id,
+          taskId: result.taskId,
+          criterionIds: result.criterionIds,
         });
       }
       break;
@@ -755,16 +997,165 @@ export function validateDraftV3(draft, state = emptyProjectStateV3()) {
       exact(draft.payload, ['handoffId', 'report'], ['handoffId', 'report'], 'payload');
       requireEntity(state, 'handoffs', 'handoffId', draft.payload.handoffId, 'handoff');
       break;
+    case 'work_package.recorded': {
+      exact(draft.payload, ['packet'], ['packet'], 'payload');
+      const packet = draft.payload.packet;
+      object(packet, 'packet');
+      id(packet.packetId, 'packet.packetId');
+      uniqueIds(packet.taskIds, 'packet.taskIds', { min: 1 });
+      if (packet.taskIds.length > 4) fail('work packet exceeds the small-task batch limit');
+      const tasks = [];
+      for (const taskId of packet.taskIds) {
+        const task = requireEntity(state, 'tasks', 'taskId', taskId, 'task');
+        tasks.push(task);
+      }
+      const policy = persistedPacketPolicy(packet, tasks);
+      if (!policy.ok) fail(policy.reason);
+      if (packet.weight !== undefined && (!Number.isSafeInteger(packet.weight) || packet.weight < 1)) {
+        fail('packet.weight is invalid');
+      }
+      break;
+    }
+    case 'assignment.recorded': {
+      exact(draft.payload, ['assignment'], ['assignment'], 'payload');
+      const assignment = draft.payload.assignment;
+      object(assignment, 'assignment');
+      id(assignment.assignmentId, 'assignment.assignmentId');
+      id(assignment.packetId, 'assignment.packetId');
+      uniqueIds(assignment.taskIds, 'assignment.taskIds', { min: 1 });
+      id(assignment.actorId, 'assignment.actorId');
+      if (draft.actor.kind === 'user') fail('user actors are not assigned implementation packets');
+      const tasks = assignment.taskIds.map((taskId) => (
+        requireEntity(state, 'tasks', 'taskId', taskId, 'task')
+      ));
+      const packet = find(state, 'packages', 'packetId', assignment.packetId);
+      const policy = persistedAssignmentPolicy({
+        assignment,
+        packet,
+        tasks,
+        agents: state.agents ?? [],
+        held: state.assignments ?? [],
+      });
+      if (!policy.ok) fail(policy.reason);
+      break;
+    }
+    case 'assignment.released': {
+      exact(draft.payload, ['assignmentId', 'reason'], ['assignmentId', 'reason'], 'payload');
+      const assignment = requireEntity(state, 'assignments', 'assignmentId', draft.payload.assignmentId, 'assignment');
+      if (assignment.state !== 'held') fail('stale assignment');
+      text(draft.payload.reason, 'reason');
+      break;
+    }
+    case 'attempt.reported': {
+      exact(draft.payload, ['report'], ['report'], 'payload');
+      object(draft.payload.report, 'report');
+      id(draft.payload.report.attemptId, 'report.attemptId');
+      requireEntity(state, 'attempts', 'attemptId', draft.payload.report.attemptId, 'attempt');
+      enumOf(draft.payload.report.execution, EXECUTION_SET, 'report.execution');
+      text(draft.payload.report.summary, 'report.summary');
+      if (draft.payload.report.authorizing === true) fail('executor words are not evidence');
+      break;
+    }
+    case 'verification.recorded': {
+      exact(draft.payload, ['report'], ['report'], 'payload');
+      const report = draft.payload.report;
+      object(report, 'report');
+      id(report.verificationId, 'report.verificationId');
+      id(report.resultId, 'report.resultId');
+      const result = requireEntity(state, 'results', 'resultId', report.resultId, 'result');
+      const attempt = requireEntity(state, 'attempts', 'attemptId', result.attemptId, 'attempt');
+      const task = requireEntity(state, 'tasks', 'taskId', result.taskId, 'task');
+      actor(report.verifier, 'report.verifier');
+      if (!sameActorIdentity(draft.actor, report.verifier)) fail('event actor must match the report verifier');
+      if (attempt.taskId !== result.taskId) fail('Verification Result must match its Attempt task');
+      if (report.verifier.id === result.actor.id || report.verifier.id === attempt.owner) {
+        fail('a subagent cannot independently verify its own work');
+      }
+      const executorRunIds = new Set([result.actor.runId, attempt.ownerRunId].filter(Boolean));
+      if (report.verifier.runId && executorRunIds.has(report.verifier.runId)) {
+        fail('verifier run must differ from the executor run');
+      }
+      const registeredVerifier = (state.agents ?? []).find((item) => item.actorId === report.verifier.id);
+      if (!registeredVerifier) fail('verification requires a registered verifier');
+      if (!persistedAgentSatisfies(
+        registeredVerifier,
+        task.requiredCapabilities ?? task.capabilities ?? [],
+        { risk: task.risk ?? 'routine' },
+      )) {
+        fail('registered verifier has insufficient capability for the task risk');
+      }
+      enumOf(report.outcome, new Set(['passed', 'failed', 'inconclusive']), 'report.outcome');
+      exact(report.counts ?? {}, ['found', 'executed', 'passed', 'failed', 'skipped'],
+        ['found', 'executed', 'passed', 'failed'], 'report.counts');
+      const counts = report.counts ?? {};
+      for (const key of ['found', 'executed', 'passed', 'failed', 'skipped']) {
+        if (counts[key] !== undefined && (!Number.isSafeInteger(counts[key]) || counts[key] < 0)) {
+          fail(`report.counts.${key} is invalid`);
+        }
+      }
+      if (report.outcome === 'passed' && ((counts.found ?? 0) < 1 || (counts.executed ?? 0) < 1)) {
+        fail('empty test set is not success');
+      }
+      if (report.outcome === 'passed' && (counts.failed !== 0 || counts.passed < 1)) {
+        fail('passed verification requires passed counts and no failures');
+      }
+      text(report.method, 'report.method');
+      text(report.expected, 'report.expected');
+      text(report.actual, 'report.actual');
+      break;
+    }
+    case 'context_handoff.recorded': {
+      exact(draft.payload, ['handoff'], ['handoff'], 'payload');
+      const handoff = draft.payload.handoff;
+      object(handoff, 'handoff');
+      id(handoff.handoffId, 'handoff.handoffId');
+      id(handoff.taskId, 'handoff.taskId');
+      requireEntity(state, 'tasks', 'taskId', handoff.taskId, 'task');
+      text(handoff.lastCompletedStep, 'handoff.lastCompletedStep');
+      text(handoff.actualState, 'handoff.actualState');
+      text(handoff.nextStep, 'handoff.nextStep');
+      optionalIds(handoff.evidenceIds, 'handoff.evidenceIds');
+      if (Array.isArray(handoff.changedPaths)) {
+        handoff.changedPaths.forEach((pathValue, index) => {
+          text(pathValue, `handoff.changedPaths[${index}]`, { max: 200 });
+          if (pathValue.startsWith('/') || pathValue.includes(':') || pathValue.includes('..')) {
+            fail('context handoff must not store private absolute paths');
+          }
+        });
+      }
+      if (handoff.diff || handoff.rawDiff || handoff.logs) fail('context handoff must not store raw diffs or unbounded logs');
+      break;
+    }
+    case 'backlog.parked': {
+      exact(draft.payload, ['taskId', 'reason', 'source', 'expectedBenefit', 'revisitWhen', 'criterionIds', 'dependencies', 'freshness'],
+        ['taskId', 'reason', 'source', 'expectedBenefit', 'revisitWhen'], 'payload');
+      const task = requireEntity(state, 'tasks', 'taskId', draft.payload.taskId, 'task');
+      text(draft.payload.reason, 'reason');
+      text(draft.payload.source, 'source');
+      break;
+    }
+    case 'agent.registered': {
+      exact(draft.payload, ['agent'], ['agent'], 'payload');
+      const agent = draft.payload.agent;
+      const policy = normalizePersistedAgent(agent);
+      if (!policy.ok) fail(policy.reason);
+      if (draft.subject.id !== policy.normalized.actorId) fail('agent subject must match agent.actorId');
+      if ((state.agents ?? []).some((item) => item.actorId === policy.normalized.actorId)) {
+        fail('agent is already registered');
+      }
+      break;
+    }
     default:
       fail(`${draft.eventType} is not part of the MVP write set`);
   }
+  validateProspectiveRequiredCoverage(draft, state, context.workspaceAtRecord);
   return draft;
 }
 
 export function buildEnvelopeV3(draft, {
   epochId, sequence, recordedAt, workspaceAtRecord, previousEventHash, state,
 }) {
-  validateDraftV3(draft, state ?? emptyProjectStateV3());
+  validateDraftV3(draft, state ?? emptyProjectStateV3(), { workspaceAtRecord });
   id(epochId, 'epochId');
   if (!Number.isSafeInteger(sequence) || sequence < 1) fail('sequence must be a positive integer');
   timestamp(recordedAt, 'recordedAt');
@@ -833,7 +1224,7 @@ export function foldV3(events) {
       payload: event.payload,
       riskClass: event.riskClass,
     };
-    validateDraftV3(draft, state);
+    validateDraftV3(draft, state, { workspaceAtRecord: event.workspaceAtRecord });
     applyEvent(state, event);
     previous = event.eventHash;
   });
@@ -841,16 +1232,5 @@ export function foldV3(events) {
 }
 
 export function evaluateFreshness(live, evidence) {
-  const axes = {
-    commit: live.head && evidence.commit && live.head !== 'unavailable' && evidence.commit !== 'unavailable'
-      ? (live.head === evidence.commit ? 'fresh' : 'stale')
-      : (live.head === 'unavailable' || evidence.commit === 'unavailable' ? 'unknown' : 'not_applicable'),
-    worktree: live.dirty === true ? 'stale' : live.dirty === false ? 'fresh' : 'unknown',
-    evidence: evidence.outcome === 'passed' ? (live.expiredEvidenceIds?.includes(evidence.evidenceId) ? 'stale' : 'fresh') : 'unknown',
-    source: evidence.sourceRefs?.length ? (live.unreadableSources ? 'unknown' : 'fresh') : 'not_applicable',
-  };
-  if (live.head && evidence.commit && live.head !== evidence.commit && live.head !== 'unavailable') {
-    axes.commit = 'stale';
-  }
-  return { ...axes, aggregate: combineFreshness([axes.commit, axes.worktree, axes.evidence, axes.source]) };
+  return persistedEvidenceFreshness(live, evidence);
 }

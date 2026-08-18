@@ -1,8 +1,11 @@
+import { buildCoordinatorView } from './coordination/index.mjs';
 import { MemoryError } from './domain-v3.mjs';
-import { buildHandoffV3, buildInspectV3, liveContextFromWorkspace, renderInspectJson, renderInspectText } from './inspect-v3.mjs';
+import { buildHandoffV3, buildInspectV3, liveContextFromWorkspace, renderCoordinatorText, renderInspectJson, renderInspectText } from './inspect-v3.mjs';
 import { appendV3, initializeV3, readV3Journal, rebuildV3, validateV3Append } from './journal-v3.mjs';
 import {
-  applyRecipes, recipeAccept, recipeEvidence, recipeFail, recipeResult, recipeStart, recipeTask,
+  applyRecipes, recipeAccept, recipeAssign, recipeAttemptReport, recipeBacklog, recipeContextHandoff,
+  recipeEvidence, recipeFail, recipePacket, recipeRelease, recipeResult, recipeStart, recipeTask,
+  recipeVerify,
 } from './recipes-v3.mjs';
 
 function actorFrom(options) {
@@ -24,7 +27,10 @@ export async function handleV3Command({ command, subcommand, options, root, writ
   }
   if (command === 'record') {
     const recipe = subcommand;
-    const store = ['task', 'start', 'evidence', 'result', 'fail', 'accept', 'reject'].includes(recipe)
+    const store = [
+      'task', 'start', 'evidence', 'result', 'fail', 'accept', 'reject',
+      'assign', 'packet', 'release', 'report', 'verify', 'context', 'backlog',
+    ].includes(recipe)
       ? readV3Journal(root)
       : null;
     const recipeOptions = {
@@ -44,6 +50,17 @@ export async function handleV3Command({ command, subcommand, options, root, writ
       execution: options.execution,
       blocked: options.blocked,
       reject: recipe === 'reject',
+      priority: options.priority,
+      size: options.size,
+      complexity: options.complexity,
+      risk: options.risk,
+      packet: options.packet,
+      assignment: options.assignment,
+      found: options.found,
+      executed: options.executed,
+      passed: options.passed,
+      failed: options.failed,
+      skipped: options.skipped,
     };
     if (recipe === 'task') {
       const draft = recipeTask(store, recipeOptions, { clock });
@@ -90,6 +107,22 @@ export async function handleV3Command({ command, subcommand, options, root, writ
       writeOut(write, `event recorded: sequence=${receipts.at(-1).sequence} event=${receipts.at(-1).eventHash.slice(0, 12)} projection=current`);
       return 0;
     }
+    const simpleRecipes = {
+      assign: recipeAssign,
+      packet: recipePacket,
+      release: recipeRelease,
+      report: recipeAttemptReport,
+      verify: recipeVerify,
+      context: recipeContextHandoff,
+      backlog: recipeBacklog,
+    };
+    if (simpleRecipes[recipe]) {
+      const draft = simpleRecipes[recipe](store, recipeOptions, { clock });
+      if (options.dryRun) { writeOut(write, `record dry-run: ok recipe=${recipe}`); return 0; }
+      const receipt = appendV3(root, draft, { clock });
+      writeOut(write, `event recorded: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`);
+      return 0;
+    }
     if (options.file || options.stdin) {
       const raw = options.file ? readInput(options.file, 'event draft') : readInput(null, 'event draft', true);
       if (options.dryRun) {
@@ -123,6 +156,23 @@ export async function handleV3Command({ command, subcommand, options, root, writ
   if (command === 'inspect' || command === 'handoff' || command === 'history') {
     const store = readV3Journal(root);
     const live = liveContextFromWorkspace(store.state.workspaceAtLastEvent);
+    if (command === 'inspect' && (subcommand === 'ready' || subcommand === 'wave')) {
+      let agents = store.state.agents ?? [];
+      let slots = options.slots ?? 1;
+      if (options.file) {
+        const input = JSON.parse(readInput(options.file, 'coordination input'));
+        agents = input.agents ?? agents;
+        slots = input.slots ?? slots;
+      }
+      const view = buildCoordinatorView(store, live, {
+        view: subcommand,
+        agents,
+        slots,
+        resourceLimit: options.resourceLimit,
+      });
+      writeOut(write, options.json || subcommand === 'wave' ? renderInspectJson(view) : renderCoordinatorText(view));
+      return 0;
+    }
     const view = command === 'handoff' || options.handoff
       ? buildHandoffV3(store, live, { taskId: options.task, handoffId: options.handoff })
       : buildInspectV3(store, live, { subjectId: options.subject });

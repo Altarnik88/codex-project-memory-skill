@@ -133,3 +133,20 @@ export function renderInspectJson(view) {
   if (Buffer.byteLength(text, 'utf8') > HANDOFF_JSON_BYTES) fail('handoff JSON exceeds the 32 KiB budget', 3);
   return text;
 }
+
+export function renderCoordinatorText(view) {
+  const ready = (view.availableTasks ?? []).map((item) => item.id).join(',') || 'none';
+  const next = (view.nextActions ?? []).map((item) => `${item.taskId}:${item.action}`).join(' | ') || 'none';
+  const lines = [
+    `COORDINATION ${view.contractId}@${view.contractVersion}`,
+    `PLAN ${view.plan?.sufficient ? 'sufficient' : `missing:${(view.plan?.missing ?? []).join(',') || 'unknown'}`}`,
+    `BUILD_FIRST ${view.buildFirst?.passed ? 'passed' : 'pending'}`,
+    `INTERVIEW no`,
+    `READY ${ready}`,
+    `NEXT ${next}`,
+    `ACCEPTANCE ${view.userAcceptance || 'pending'}`,
+  ];
+  const text = `${lines.join('\n')}\n`;
+  if (Buffer.byteLength(text, 'utf8') > HANDOFF_TEXT_BYTES) fail('handoff text exceeds the 16 KiB budget', 3);
+  return text;
+}
