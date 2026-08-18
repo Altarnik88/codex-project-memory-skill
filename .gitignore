@@ -4,3 +4,7 @@ coverage/
 *.tmp
 *.log
 .DS_Store
+.env
+.env.*
+!.env.example
+__pycache__/
