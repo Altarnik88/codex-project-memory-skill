@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
+  symlinkSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { appendV3, initializeV3, readV3Journal } from '../../lib/core/journal-v3.mjs';
 import { recipeTask } from '../../lib/core/recipes-v3.mjs';
-import { gitAdminTopology } from '../../lib/core/store.mjs';
+import { assertPathSafe, gitAdminTopology } from '../../lib/core/store.mjs';
 
 const CLI = fileURLToPath(new URL('../../project-memory.mjs', import.meta.url));
 const clock = () => new Date('2026-08-18T00:00:00.000Z');
@@ -39,6 +40,48 @@ function makeRepo() {
   git(root, ['add', 'README.md']);
   git(root, ['commit', '-qm', 'fixture']);
   return root;
+}
+
+function sameResolved(left, right) {
+  return path.relative(left, right) === '' && path.relative(right, left) === '';
+}
+
+function removeTree(target) {
+  try {
+    rmSync(target, { recursive: true, force: true });
+  } catch {
+    /* best-effort fixture cleanup */
+  }
+}
+
+function tryMakeRootAlias() {
+  const real = mkdtempSync(path.join(os.tmpdir(), 'pm-actor-real-'));
+  const parent = mkdtempSync(path.join(os.tmpdir(), 'pm-actor-alias-'));
+  const alias = path.join(parent, 'root');
+  try {
+    symlinkSync(real, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  } catch (error) {
+    removeTree(real);
+    removeTree(parent);
+    throw new CaseSkip(`cannot create a test root alias (${error.code || error.message})`);
+  }
+  const lexical = path.resolve(alias);
+  let canonical;
+  try {
+    canonical = realpathSync.native(alias);
+  } catch (error) {
+    removeTree(alias);
+    removeTree(real);
+    removeTree(parent);
+    throw new CaseSkip(`cannot resolve a test root alias (${error.code || error.message})`);
+  }
+  if (sameResolved(lexical, canonical)) {
+    removeTree(alias);
+    removeTree(real);
+    removeTree(parent);
+    throw new CaseSkip('platform root alias has identical lexical and canonical paths');
+  }
+  return { real, parent, alias: lexical, canonical };
 }
 
 const INIT = {
@@ -449,6 +492,65 @@ export const CASES = Object.freeze([
         assert.notEqual(event.actor.id, event.payload.assignment.actorId);
       } finally {
         rmSync(root, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    id: 'T01-R08-007-path-escape-and-linked-store-rejected',
+    async run() {
+      const root = mkdtempSync(path.join(os.tmpdir(), 'pm-actor-safe-'));
+      const outside = mkdtempSync(path.join(os.tmpdir(), 'pm-actor-outside-'));
+      try {
+        mkdirSync(path.join(root, '.codex'), { recursive: true });
+        assert.throws(
+          () => assertPathSafe(root, path.join(root, '..', 'outside')),
+          /path escapes the repository/,
+        );
+        try {
+          symlinkSync(outside, path.join(root, '.codex', 'project-memory'), process.platform === 'win32' ? 'junction' : 'dir');
+        } catch (error) {
+          throw new CaseSkip(`cannot create a linked store component (${error.code || error.message})`);
+        }
+        assert.throws(
+          () => assertPathSafe(root, path.join(root, '.codex', 'project-memory', 'HISTORY.ndjson')),
+          /links or reparse points/,
+        );
+      } finally {
+        removeTree(root);
+        removeTree(outside);
+      }
+    },
+  },
+  {
+    id: 'T01-R08-008-root-alias-accepted',
+    async run() {
+      if (!hasGit()) throw new CaseSkip('git.exe is not available');
+      const alias = tryMakeRootAlias();
+      try {
+        git(alias.alias, ['init', '-q']);
+        git(alias.alias, ['config', 'user.name', 'Actor Test']);
+        git(alias.alias, ['config', 'user.email', 'actor@example.invalid']);
+        writeFileSync(path.join(alias.alias, 'README.md'), 'fixture\n');
+        git(alias.alias, ['add', 'README.md']);
+        git(alias.alias, ['commit', '-qm', 'fixture']);
+        const nested = path.join(alias.alias, '.codex', 'project-memory', 'HISTORY.ndjson');
+        const relativeToCanonical = path.relative(alias.canonical, path.resolve(nested));
+        assert.equal(sameResolved(path.resolve(alias.alias), alias.canonical), false);
+        assert.equal(relativeToCanonical.startsWith('..') || path.isAbsolute(relativeToCanonical), true);
+        assert.doesNotThrow(() => assertPathSafe(alias.alias, nested));
+        seedProject(alias.alias);
+        const recorded = runProjectMemory(alias.alias, [
+          'record', 'task', '--title', 'Ship alias root',
+          '--as', 'subagent', '--actor-id', 'actor-alias', '--run-id', 'run-alias',
+        ]);
+        assert.equal(recorded.status, 0, recorded.stderr);
+        const store = readV3Journal(alias.alias);
+        assert.equal(store.events.at(-1).actor.id, 'actor-alias');
+        assert.equal(existsSync(path.join(alias.real, '.codex', 'project-memory', 'HISTORY.ndjson')), true);
+      } finally {
+        removeTree(alias.alias);
+        removeTree(alias.real);
+        removeTree(alias.parent);
       }
     },
   },

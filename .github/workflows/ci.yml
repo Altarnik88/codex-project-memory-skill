@@ -44,6 +44,11 @@ jobs:
       - name: Provision local official-installer stub for dest-exists smoke
         if: matrix.os != 'macos-latest'
         run: node -e "const fs=require('fs');const path=require('path');const os=require('os');const src=path.join(process.cwd(),'.ci','openai-skills','skills','.system','skill-installer');const dest=path.join(os.homedir(),'.codex','skills','.system','skill-installer');if(!fs.existsSync(path.join(src,'scripts','install-skill-from-github.py'))) process.exit(1);fs.mkdirSync(dest,{recursive:true});fs.cpSync(src,dest,{recursive:true});if(!fs.existsSync(path.join(dest,'scripts','install-skill-from-github.py'))) process.exit(1);"
+      - name: Remove nested official-installer checkout before package inventory
+        if: matrix.os != 'macos-latest'
+        run: node -e "const fs=require('fs');const path=require('path');fs.rmSync(path.join(process.cwd(),'.ci'),{recursive:true,force:true});"
+      - name: Assert nested official-installer checkout is absent
+        run: node -e "const fs=require('fs');const path=require('path');const ci=path.join(process.cwd(),'.ci');if(fs.existsSync(ci)||fs.existsSync(path.join(ci,'openai-skills'))){console.error('fail-closed: .ci official-installer checkout must be absent before npm run check');process.exit(1);}"
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
       - name: Validate package, skill tests, dest-exists smoke, and forward acceptance

@@ -77,11 +77,15 @@ function lstatIfPresent(target, label = 'project-memory path') {
 }
 
 export function assertPathSafe(root, target) {
-  const rootReal = realpathSync.native(root);
+  const lexicalRoot = path.resolve(root);
   const absolute = path.resolve(target);
-  if (!contained(rootReal, absolute)) throw new MemoryError('project-memory path escapes the repository', 3);
-  let probe = root;
-  for (const part of path.relative(root, absolute).split(path.sep).filter(Boolean)) {
+  const rootReal = realpathSync.native(lexicalRoot);
+  const lexicalHit = contained(lexicalRoot, absolute);
+  const canonicalHit = contained(rootReal, absolute);
+  if (!lexicalHit && !canonicalHit) throw new MemoryError('project-memory path escapes the repository', 3);
+  const walkRoot = lexicalHit ? lexicalRoot : rootReal;
+  let probe = walkRoot;
+  for (const part of path.relative(walkRoot, absolute).split(path.sep).filter(Boolean)) {
     probe = path.join(probe, part);
     const details = lstatIfPresent(probe);
     if (!details) continue;
