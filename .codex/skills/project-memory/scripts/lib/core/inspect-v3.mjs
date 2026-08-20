@@ -1,4 +1,5 @@
 import { evaluateFreshness, HANDOFF_JSON_BYTES, HANDOFF_TEXT_BYTES, MemoryError } from './domain-v3.mjs';
+import { liveGitContext } from './workspace-v3.mjs';
 
 function fail(message, exitCode = 2) {
   throw new MemoryError(message, exitCode);
@@ -16,6 +17,10 @@ export function liveContextFromWorkspace(workspace, { expiredEvidenceIds = [], u
     expiredEvidenceIds,
     unreadableSources,
   };
+}
+
+export function liveContextFromRoot(root, recorded, extras = {}) {
+  return liveGitContext(root, recorded, extras);
 }
 
 export function buildInspectV3(store, live, { subjectId } = {}) {

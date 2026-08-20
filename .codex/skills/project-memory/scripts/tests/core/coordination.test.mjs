@@ -846,7 +846,14 @@ export const CASES = Object.freeze([
         assert.equal(waveView.view, 'wave');
         assert.equal(waveView.wave.wave.some((item) => item.taskIds.includes(taskId)), true);
         assert.deepEqual(persistenceFingerprint(root), beforeInspect);
-        const assignCli = runProjectMemory(root, ['record', 'assign', '--task', taskId]);
+        const omittedAssign = runProjectMemory(root, ['record', 'assign', '--task', taskId]);
+        assert.notEqual(omittedAssign.status, 0, omittedAssign.stdout);
+        assert.equal(omittedAssign.stdout, '');
+        assert.match(omittedAssign.stderr, /assignee/i);
+        assert.deepEqual(persistenceFingerprint(root), beforeInspect);
+        const assignCli = runProjectMemory(root, [
+          'record', 'assign', '--task', taskId, '--assignee', 'actor-coordinator',
+        ]);
         assert.equal(assignCli.status, 0, assignCli.stderr);
         assert.match(assignCli.stdout, /event recorded: sequence=/);
         store = readV3Journal(root);
@@ -2079,6 +2086,125 @@ export const CASES = Object.freeze([
           found: 1, executed: 1, passed: 1, failed: 0,
         }, { clock }), { clock }), /verifier.*capability|capability.*verifier/i);
         assert.deepEqual(persistenceFingerprint(root), insufficientBefore);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    id: 'COORD-048-public-record-task-class',
+    requirement: 'public record task --class function is inspect-ready and assignable before Build-First; omission stays unclassified; unknown class is no-effect',
+    async run() {
+      if (!hasGit()) throw new CaseSkip('git.exe is not available');
+      const root = makeRepo();
+      try {
+        initializeV3(root, JSON.stringify(INIT), { clock });
+        const created = runProjectMemory(root, [
+          'record', 'task',
+          '--title', 'Public core function',
+          '--priority', 'core',
+          '--size', 'S',
+          '--class', 'function',
+        ]);
+        assert.equal(created.status, 0, created.stderr);
+        assert.match(created.stdout, /event recorded: sequence=/);
+
+        const inspectView = JSON.parse(runProjectMemory(root, ['inspect', '--json']).stdout);
+        const taskId = inspectView.activeTasks.find((item) => item.title === 'Public core function')?.taskId;
+        assert.equal(typeof taskId, 'string');
+
+        const ready = runProjectMemory(root, ['inspect', 'ready', '--json']);
+        assert.equal(ready.status, 0, ready.stderr);
+        const readyView = JSON.parse(ready.stdout);
+        assert.equal(readyView.buildFirst.passed, false);
+        assert.equal(readyView.availableTasks.find((item) => item.id === taskId)?.class, 'function');
+        assert.equal(readyView.excludedTasks.some((item) => item.taskId === taskId), false);
+
+        const omitted = runProjectMemory(root, ['record', 'task', '--title', 'Omitted class task']);
+        assert.equal(omitted.status, 0, omitted.stderr);
+        const omittedId = JSON.parse(runProjectMemory(root, ['inspect', '--json']).stdout)
+          .activeTasks.find((item) => item.title === 'Omitted class task')?.taskId;
+        const omittedReady = JSON.parse(runProjectMemory(root, ['inspect', 'ready', '--json']).stdout);
+        assert.equal(omittedReady.availableTasks.some((item) => item.id === omittedId), false);
+        assert.equal(
+          omittedReady.excludedTasks.some((item) => item.taskId === omittedId && item.reason === 'unclassified-task-class'),
+          true,
+        );
+        assert.equal(readV3Journal(root).state.tasks.find((item) => item.taskId === omittedId).class, 'unclassified');
+
+        const docs = runProjectMemory(root, [
+          'record', 'task', '--title', 'Docs only', '--priority', 'core', '--class', 'documentation',
+        ]);
+        assert.equal(docs.status, 0, docs.stderr);
+        const docsId = JSON.parse(runProjectMemory(root, ['inspect', '--json']).stdout)
+          .activeTasks.find((item) => item.title === 'Docs only')?.taskId;
+        const docsReady = JSON.parse(runProjectMemory(root, ['inspect', 'ready', '--json']).stdout);
+        assert.equal(docsReady.buildFirst.passed, false);
+        assert.equal(docsReady.availableTasks.some((item) => item.id === docsId), false);
+
+        const beforeUnknown = persistenceFingerprint(root);
+        const unknown = runProjectMemory(root, ['record', 'task', '--title', 'Mystery', '--class', 'mystery']);
+        assert.notEqual(unknown.status, 0, unknown.stdout);
+        assert.equal(unknown.stdout, '');
+        assert.match(unknown.stderr, /task\.class is not an allowed enum/i);
+        assert.deepEqual(persistenceFingerprint(root), beforeUnknown);
+
+        const coordinatorAgent = loadAgentRegistry([{
+          actorId: 'actor-coordinator',
+          capabilityProfiles: ['implementation'],
+          trustTier: 'standard',
+          calibrationStatus: 'calibrated',
+          kind: 'coordinator',
+        }]).agents[0];
+        appendV3(root, `${JSON.stringify(agentRegistration(coordinatorAgent))}\n`, { clock });
+        const packet = runProjectMemory(root, ['record', 'packet', '--task', taskId]);
+        assert.equal(packet.status, 0, packet.stderr);
+        const assign = runProjectMemory(root, [
+          'record', 'assign', '--task', taskId, '--assignee', 'actor-coordinator',
+        ]);
+        assert.equal(assign.status, 0, assign.stderr);
+        const assignedReady = JSON.parse(runProjectMemory(root, ['inspect', 'ready', '--json']).stdout);
+        assert.equal(assignedReady.availableTasks.some((item) => item.id === taskId), false);
+        assert.equal(
+          assignedReady.excludedTasks.some((item) => item.taskId === taskId && item.reason === 'already-assigned'),
+          true,
+        );
+        assert.equal(assignedReady.buildFirst.passed, false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    id: 'COORD-049-misplaced-class-flag-no-effect',
+    requirement: 'misplaced --class on record start, record assign, and inspect ready is rejected with empty stdout and unchanged journal/projection',
+    async run() {
+      if (!hasGit()) throw new CaseSkip('git.exe is not available');
+      const root = makeRepo();
+      try {
+        initializeV3(root, JSON.stringify(INIT), { clock });
+        const created = runProjectMemory(root, [
+          'record', 'task',
+          '--title', 'Public core function',
+          '--priority', 'core',
+          '--class', 'function',
+        ]);
+        assert.equal(created.status, 0, created.stderr);
+        const taskId = JSON.parse(runProjectMemory(root, ['inspect', '--json']).stdout)
+          .activeTasks.find((item) => item.title === 'Public core function')?.taskId;
+        const before = persistenceFingerprint(root);
+        const misplaced = [
+          ['inspect', 'ready', '--class', 'function'],
+          ['record', 'start', '--task', taskId, '--approach', 'One sentence', '--class', 'function'],
+          ['record', 'assign', '--task', taskId, '--assignee', 'actor-coordinator', '--class', 'function'],
+        ];
+        for (const args of misplaced) {
+          const result = runProjectMemory(root, args);
+          assert.notEqual(result.status, 0, `${args.join(' ')} must be rejected: ${result.stdout}`);
+          assert.equal(result.stdout, '', `${args.join(' ')} must not write stdout`);
+          assert.match(result.stderr, /--class is only valid for record task/i);
+          assert.deepEqual(persistenceFingerprint(root), before, `${args.join(' ')} must be no-effect`);
+        }
       } finally {
         rmSync(root, { recursive: true, force: true });
       }

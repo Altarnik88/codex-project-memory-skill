@@ -1,16 +1,27 @@
 import { buildCoordinatorView } from './coordination/index.mjs';
-import { MemoryError } from './domain-v3.mjs';
-import { buildHandoffV3, buildInspectV3, liveContextFromWorkspace, renderCoordinatorText, renderInspectJson, renderInspectText } from './inspect-v3.mjs';
-import { appendV3, initializeV3, readV3Journal, rebuildV3, validateV3Append } from './journal-v3.mjs';
+import { ACTOR_KINDS, MemoryError } from './domain-v3.mjs';
+import { buildHandoffV3, buildInspectV3, liveContextFromRoot, renderCoordinatorText, renderInspectJson, renderInspectText } from './inspect-v3.mjs';
+import { appendV3, initializeV3, readV3Journal, rebuildV3, validateV3Append, validateV3Batch } from './journal-v3.mjs';
 import {
   applyRecipes, recipeAccept, recipeAssign, recipeAttemptReport, recipeBacklog, recipeContextHandoff,
   recipeEvidence, recipeFail, recipePacket, recipeRelease, recipeResult, recipeStart, recipeTask,
   recipeVerify,
 } from './recipes-v3.mjs';
 
+const ACTOR_ID = /^[a-z][a-z0-9_]*-[a-z0-9][a-z0-9-]{1,72}$/;
+const ACTOR_KIND_SET = new Set(ACTOR_KINDS);
+
+function requireStableId(value, label) {
+  if (typeof value !== 'string' || !ACTOR_ID.test(value)) throw new MemoryError(`${label} is not a stable ID`, 2);
+  return value;
+}
+
 function actorFrom(options) {
   const kind = options.as || 'coordinator';
-  return { kind, id: `actor-${kind}`, role: kind, runId: 'run-cli' };
+  if (!ACTOR_KIND_SET.has(kind) || kind === 'external_source') throw new MemoryError('--as requires an actor kind', 2);
+  const id = requireStableId(options.actorId || `actor-${kind}`, 'actor-id');
+  const runId = requireStableId(options.runId || 'run-cli', 'run-id');
+  return { kind, id, role: kind, runId };
 }
 
 function writeOut(write, value) {
@@ -19,6 +30,9 @@ function writeOut(write, value) {
 
 export async function handleV3Command({ command, subcommand, options, root, write, clock, readInput }) {
   const actor = actorFrom(options);
+  if (options.class != null && !(command === 'record' && subcommand === 'task')) {
+    throw new MemoryError('--class is only valid for record task', 2);
+  }
   if (command === 'init') {
     if (options.schema !== 3 || !options.file) throw new MemoryError('v3 init requires --schema 3 --file');
     const receipt = initializeV3(root, readInput(options.file, 'v3 init input'), { clock });
@@ -27,12 +41,6 @@ export async function handleV3Command({ command, subcommand, options, root, writ
   }
   if (command === 'record') {
     const recipe = subcommand;
-    const store = [
-      'task', 'start', 'evidence', 'result', 'fail', 'accept', 'reject',
-      'assign', 'packet', 'release', 'report', 'verify', 'context', 'backlog',
-    ].includes(recipe)
-      ? readV3Journal(root)
-      : null;
     const recipeOptions = {
       actor,
       title: options.title,
@@ -54,72 +62,52 @@ export async function handleV3Command({ command, subcommand, options, root, writ
       size: options.size,
       complexity: options.complexity,
       risk: options.risk,
+      class: options.class,
       packet: options.packet,
       assignment: options.assignment,
+      assignee: options.assignee,
       found: options.found,
       executed: options.executed,
       passed: options.passed,
       failed: options.failed,
       skipped: options.skipped,
+      kind: options.kind,
+      exitCode: options.exitCode,
     };
-    if (recipe === 'task') {
-      const draft = recipeTask(store, recipeOptions, { clock });
+    const builders = {
+      task: (store) => [recipeTask(store, recipeOptions, { clock })],
+      start: (store) => [recipeStart(store, recipeOptions, { clock })],
+      evidence: (store) => [recipeEvidence(store, recipeOptions, { clock })],
+      result: (store) => [recipeResult(store, recipeOptions, { clock })],
+      fail: (store) => {
+        const drafts = recipeFail(store, recipeOptions, { clock });
+        return [drafts.lesson, drafts.nextAction, drafts.failure];
+      },
+      accept: (store) => {
+        const drafts = recipeAccept(store, recipeOptions, { clock });
+        return [drafts.evidence, drafts.feedback];
+      },
+      reject: (store) => {
+        const drafts = recipeAccept(store, recipeOptions, { clock });
+        return [drafts.nextAction, drafts.evidence, drafts.feedback];
+      },
+      assign: (store) => [recipeAssign(store, recipeOptions, { clock })],
+      packet: (store) => [recipePacket(store, recipeOptions, { clock })],
+      release: (store) => [recipeRelease(store, recipeOptions, { clock })],
+      report: (store) => [recipeAttemptReport(store, recipeOptions, { clock })],
+      verify: (store) => [recipeVerify(store, recipeOptions, { clock })],
+      context: (store) => [recipeContextHandoff(store, recipeOptions, { clock })],
+      backlog: (store) => [recipeBacklog(store, recipeOptions, { clock })],
+    };
+    const builder = builders[recipe];
+    if (builder) {
       if (options.dryRun) {
-        writeOut(write, `record dry-run: ok recipe=task`);
+        validateV3Batch(root, builder, { clock });
+        writeOut(write, `record dry-run: ok recipe=${recipe}`);
         return 0;
       }
-      const receipt = appendV3(root, draft, { clock });
-      writeOut(write, `event recorded: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`);
-      return 0;
-    }
-    if (recipe === 'start') {
-      const draft = recipeStart(store, recipeOptions, { clock });
-      if (options.dryRun) { writeOut(write, 'record dry-run: ok recipe=start'); return 0; }
-      const receipt = appendV3(root, draft, { clock });
-      writeOut(write, `event recorded: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`);
-      return 0;
-    }
-    if (recipe === 'evidence') {
-      const draft = recipeEvidence(store, recipeOptions, { clock });
-      if (options.dryRun) { writeOut(write, 'record dry-run: ok recipe=evidence'); return 0; }
-      const receipt = appendV3(root, draft, { clock });
-      writeOut(write, `event recorded: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`);
-      return 0;
-    }
-    if (recipe === 'result') {
-      const draft = recipeResult(store, recipeOptions, { clock });
-      if (options.dryRun) { writeOut(write, 'record dry-run: ok recipe=result'); return 0; }
-      const receipt = appendV3(root, draft, { clock });
-      writeOut(write, `event recorded: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`);
-      return 0;
-    }
-    if (recipe === 'fail') {
-      const drafts = recipeFail(store, recipeOptions, { clock });
-      if (options.dryRun) { writeOut(write, 'record dry-run: ok recipe=fail'); return 0; }
-      const receipts = applyRecipes(root, [drafts.lesson, drafts.nextAction, drafts.failure], { clock });
-      writeOut(write, `event recorded: sequence=${receipts.at(-1).sequence} event=${receipts.at(-1).eventHash.slice(0, 12)} projection=current`);
-      return 0;
-    }
-    if (recipe === 'accept' || recipe === 'reject') {
-      const drafts = recipeAccept(store, recipeOptions, { clock });
-      if (options.dryRun) { writeOut(write, `record dry-run: ok recipe=${recipe}`); return 0; }
-      const receipts = applyRecipes(root, [drafts.evidence, drafts.feedback], { clock });
-      writeOut(write, `event recorded: sequence=${receipts.at(-1).sequence} event=${receipts.at(-1).eventHash.slice(0, 12)} projection=current`);
-      return 0;
-    }
-    const simpleRecipes = {
-      assign: recipeAssign,
-      packet: recipePacket,
-      release: recipeRelease,
-      report: recipeAttemptReport,
-      verify: recipeVerify,
-      context: recipeContextHandoff,
-      backlog: recipeBacklog,
-    };
-    if (simpleRecipes[recipe]) {
-      const draft = simpleRecipes[recipe](store, recipeOptions, { clock });
-      if (options.dryRun) { writeOut(write, `record dry-run: ok recipe=${recipe}`); return 0; }
-      const receipt = appendV3(root, draft, { clock });
+      const receipts = applyRecipes(root, builder, { clock });
+      const receipt = receipts.at(-1);
       writeOut(write, `event recorded: sequence=${receipt.sequence} event=${receipt.eventHash.slice(0, 12)} projection=current`);
       return 0;
     }
@@ -155,7 +143,7 @@ export async function handleV3Command({ command, subcommand, options, root, writ
   }
   if (command === 'inspect' || command === 'handoff' || command === 'history') {
     const store = readV3Journal(root);
-    const live = liveContextFromWorkspace(store.state.workspaceAtLastEvent);
+    const live = liveContextFromRoot(root, store.state.workspaceAtLastEvent);
     if (command === 'inspect' && (subcommand === 'ready' || subcommand === 'wave')) {
       let agents = store.state.agents ?? [];
       let slots = options.slots ?? 1;

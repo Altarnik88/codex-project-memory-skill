@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, openSync,
   renameSync, rmSync, unlinkSync, writeFileSync, writeSync,
@@ -8,12 +8,13 @@ import path from 'node:path';
 import { captureAuthoritativeInput, canonicalV3, isBrandedV3 } from './input-v3.mjs';
 import {
   MAX_EVENT_BYTES, MAX_JOURNAL_BYTES, MemoryError, SCHEMA_VERSION, ZERO_HASH,
-  buildEnvelopeV3, foldV3, validateDraftV3,
+  buildEnvelopeV3, foldV3,
 } from './domain-v3.mjs';
 import {
   assertMutationAllowed, assertOwnedFile, assertPathSafe, assertStoreSafe, detectStoreVersion,
   gitAdminTopology, openStore, readOwnedFileBounded, storePaths,
 } from './store.mjs';
+import { unavailableWorkspace } from './workspace-v3.mjs';
 
 const MAX_PROJECTION_BYTES = 64 * 1024;
 
@@ -21,24 +22,32 @@ function fail(message, exitCode = 3) {
   throw new MemoryError(message, exitCode);
 }
 
+function testBarrier(point, details) {
+  if (process.env.NODE_ENV !== 'test' || process.env.PROJECT_MEMORY_TEST_BARRIER_POINT !== point) return;
+  const directory = process.env.PROJECT_MEMORY_TEST_BARRIER_DIR;
+  if (!directory || !existsSync(directory)) fail('test race barrier is unavailable');
+  const ready = path.join(directory, 'ready.json');
+  const release = path.join(directory, 'release');
+  try {
+    writeFileSync(ready, `${JSON.stringify({ point, ...details })}\n`, { flag: 'wx', mode: 0o600 });
+  } catch {
+    fail('test race barrier is unavailable');
+  }
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + 15_000;
+  while (!existsSync(release)) {
+    if (Date.now() >= deadline) fail('test race barrier timed out');
+    Atomics.wait(sleeper, 0, 0, 10);
+  }
+}
+
 function nowIso(clock) {
   const value = typeof clock === 'function' ? clock() : new Date();
   return (value instanceof Date ? value : new Date(value)).toISOString();
 }
 
-function sha256(value) {
-  return createHash('sha256').update(value).digest('hex');
-}
-
 function defaultWorkspace(recordedAt) {
-  return {
-    head: 'unavailable',
-    branch: 'unknown',
-    dirty: false,
-    statusFingerprint: sha256(`unavailable:${recordedAt}`),
-    fingerprintPartial: true,
-    capturedAt: recordedAt,
-  };
+  return unavailableWorkspace(recordedAt);
 }
 
 function captureDraft(input) {
@@ -106,9 +115,13 @@ function writeOwned(file, bytes) {
 
 function replaceProjection(root, state) {
   const files = assertStoreSafe(root);
+  if (process.env.NODE_ENV === 'test' && process.env.PROJECT_MEMORY_TEST_FAIL_V3_CURRENT_REPLACE === '1') {
+    fail('simulated v3 CURRENT projection failure');
+  }
   const temporary = `${files.current}.tmp-${process.pid}-${randomUUID()}`;
   assertPathSafe(root, temporary);
   writeOwned(temporary, projectionBytes(state));
+  testBarrier('journal-projection-before-rename', { temporary, current: files.current });
   renameSync(temporary, files.current);
 }
 
@@ -206,12 +219,12 @@ function persistEvents(root, events, { existing } = {}) {
 export function initializeV3(root, jsonTextOrBytes, options = {}) {
   if (options && (typeof options !== 'object' || Array.isArray(options))) fail('initializeV3 options are invalid', 2);
   const clock = typeof options.clock === 'function' ? options.clock : () => new Date();
-  const workspaceAtRecord = options.workspace ?? defaultWorkspace(nowIso(clock));
   assertMutationAllowed(root);
   const input = captureDraft(jsonTextOrBytes);
   if (input.schemaVersion !== SCHEMA_VERSION) fail('v3 init requires schemaVersion 3', 2);
   if (!input.project || !input.finalGoal) fail('v3 init requires project and finalGoal', 2);
   const recordedAt = nowIso(clock);
+  const workspaceAtRecord = workspaceForRecord(root, recordedAt, options.workspace);
   const epochId = `epoch-${randomUUID()}`;
   const actor = input.actor;
   const occurredAt = input.occurredAt;
@@ -292,55 +305,134 @@ export function initializeV3(root, jsonTextOrBytes, options = {}) {
   }
 }
 
-export function appendV3(root, jsonTextOrBytes, options = {}) {
-  if (arguments.length < 2 || arguments.length > 3) fail('appendV3 arity is invalid', 2);
-  if (options && (typeof options !== 'object' || Array.isArray(options))) fail('appendV3 options are invalid', 2);
-  assertMutationAllowed(root);
-  const draft = captureDraft(jsonTextOrBytes);
-  if (!isBrandedV3(draft)) fail('appendV3 requires a branded snapshot', 2);
-  assertMutationAllowed(root);
-  openStore(root, { mode: 'write' });
-  const release = acquireLock(root);
+function receiptFor(event) {
+  return {
+    version: 3,
+    epochId: event.epochId,
+    sequence: event.sequence,
+    eventId: event.eventId,
+    eventHash: event.eventHash,
+    projection: 'current',
+  };
+}
+
+function restoreCommittedHistory(root, committedBytes) {
+  const files = storePaths(root);
+  const fd = openSync(files.history, 'r+');
   try {
-    assertMutationAllowed(root);
-    const store = readV3Journal(root);
-    const clock = typeof options.clock === 'function' ? options.clock : () => new Date();
-    const recordedAt = nowIso(clock);
-    const workspaceAtRecord = options.workspace ?? defaultWorkspace(recordedAt);
-    validateDraftV3(draft, store.state);
-    const last = store.events.at(-1);
+    ftruncateSync(fd, committedBytes);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function resolveDraftInputs(draftsOrBuilder, store) {
+  const draftInputs = typeof draftsOrBuilder === 'function' ? draftsOrBuilder(store) : draftsOrBuilder;
+  if (!Array.isArray(draftInputs) || draftInputs.length < 1) fail('appendV3Batch requires a non-empty draft list', 2);
+  return draftInputs;
+}
+
+function buildProspectiveBatch(store, draftInputs, { recordedAt, workspaceAtRecord }) {
+  let events = store.events;
+  let state = store.state;
+  const built = [];
+  for (const draftInput of draftInputs) {
+    const draft = captureDraft(draftInput);
+    if (!isBrandedV3(draft)) fail('appendV3 requires a branded snapshot', 2);
+    const last = events.at(-1);
     const event = buildEnvelopeV3(draft, {
       epochId: last.epochId,
       sequence: last.sequence + 1,
       recordedAt,
       workspaceAtRecord,
       previousEventHash: last.eventHash,
-      state: store.state,
+      state,
     });
-    const nextEvents = [...store.events, event];
-    const state = foldV3(nextEvents);
-    persistEvents(root, [event], { existing: store });
+    events = [...events, event];
+    state = foldV3(events);
+    built.push(event);
+  }
+  return { built, state };
+}
+
+function workspaceForRecord(root, recordedAt, explicit) {
+  return explicit ?? defaultWorkspace(recordedAt);
+}
+
+export function appendV3(root, jsonTextOrBytes, options = {}) {
+  if (arguments.length < 2 || arguments.length > 3) fail('appendV3 arity is invalid', 2);
+  if (options && (typeof options !== 'object' || Array.isArray(options))) fail('appendV3 options are invalid', 2);
+  const [receipt] = appendV3Batch(root, [jsonTextOrBytes], options);
+  return receipt;
+}
+
+export function appendV3Batch(root, draftsOrBuilder, options = {}) {
+  if (arguments.length < 2 || arguments.length > 3) fail('appendV3Batch arity is invalid', 2);
+  if (options && (typeof options !== 'object' || Array.isArray(options))) fail('appendV3Batch options are invalid', 2);
+  assertMutationAllowed(root);
+  if (typeof draftsOrBuilder !== 'function') {
+    const preview = Array.isArray(draftsOrBuilder) ? draftsOrBuilder : [draftsOrBuilder];
+    if (!preview.length) fail('appendV3Batch requires a non-empty draft list', 2);
+    for (const draftInput of preview) {
+      const draft = captureDraft(draftInput);
+      if (!isBrandedV3(draft)) fail('appendV3 requires a branded snapshot', 2);
+    }
+  }
+  assertMutationAllowed(root);
+  openStore(root, { mode: 'write' });
+  const release = acquireLock(root);
+  try {
+    testBarrier('journal-append-after-lock', { lock: lockFile(root) });
+    assertMutationAllowed(root);
+    const store = readV3Journal(root);
+    const clock = typeof options.clock === 'function' ? options.clock : () => new Date();
+    const recordedAt = nowIso(clock);
+    const workspaceAtRecord = workspaceForRecord(root, recordedAt, options.workspace);
+    const draftInputs = resolveDraftInputs(draftsOrBuilder, store);
+    const { built, state } = buildProspectiveBatch(store, draftInputs, { recordedAt, workspaceAtRecord });
+    try {
+      persistEvents(root, built, { existing: store });
+    } catch (error) {
+      try {
+        restoreCommittedHistory(root, store.committedBytes);
+      } catch {
+        fail('event persist interrupted; HISTORY pending repair');
+      }
+      throw error;
+    }
     try {
       replaceProjection(root, state);
     } catch {
-      fail(`event committed as sequence ${event.sequence}; CURRENT projection pending repair`);
+      fail(`event committed as sequence ${built.at(-1).sequence}; CURRENT projection pending repair`);
     }
-    return {
-      version: 3,
-      epochId: event.epochId,
-      sequence: event.sequence,
-      eventId: event.eventId,
-      eventHash: event.eventHash,
-      projection: 'current',
-    };
+    return built.map(receiptFor);
   } finally {
     release();
   }
 }
 
-export function validateV3Append(root, jsonTextOrBytes) {
+export function validateV3Append(root, jsonTextOrBytes, options = {}) {
+  const [receipt] = validateV3Batch(root, [jsonTextOrBytes], options);
+  return { prospectiveSequence: receipt.sequence };
+}
+
+export function validateV3Batch(root, draftsOrBuilder, options = {}) {
+  if (arguments.length < 2 || arguments.length > 3) fail('validateV3Batch arity is invalid', 2);
+  if (options && (typeof options !== 'object' || Array.isArray(options))) fail('validateV3Batch options are invalid', 2);
+  if (typeof draftsOrBuilder !== 'function') {
+    const preview = Array.isArray(draftsOrBuilder) ? draftsOrBuilder : [draftsOrBuilder];
+    if (!preview.length) fail('appendV3Batch requires a non-empty draft list', 2);
+    for (const draftInput of preview) {
+      const draft = captureDraft(draftInput);
+      if (!isBrandedV3(draft)) fail('appendV3 requires a branded snapshot', 2);
+    }
+  }
   const store = readV3Journal(root);
-  const draft = captureDraft(jsonTextOrBytes);
-  validateDraftV3(draft, store.state);
-  return { prospectiveSequence: store.events.length + 1 };
+  const clock = typeof options.clock === 'function' ? options.clock : () => new Date();
+  const recordedAt = nowIso(clock);
+  const workspaceAtRecord = workspaceForRecord(root, recordedAt, options.workspace);
+  const draftInputs = resolveDraftInputs(draftsOrBuilder, store);
+  const { built } = buildProspectiveBatch(store, draftInputs, { recordedAt, workspaceAtRecord });
+  return built.map(receiptFor);
 }

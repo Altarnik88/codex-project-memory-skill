@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,9 @@ import {
 import { appendV3, initializeV3, readV3Journal, rebuildV3 } from '../../lib/core/journal-v3.mjs';
 import { recipeEvidence, recipeFail, recipeResult, recipeStart, recipeTask } from '../../lib/core/recipes-v3.mjs';
 import { buildInspectV3, liveContextFromWorkspace, renderInspectText } from '../../lib/core/inspect-v3.mjs';
+import { gitAdminTopology } from '../../lib/core/store.mjs';
+
+const CLI = fileURLToPath(new URL('../../project-memory.mjs', import.meta.url));
 
 class CaseSkip extends Error {}
 
@@ -75,6 +79,41 @@ const INIT = {
 
 function actor(kind = 'coordinator') {
   return { kind, id: `actor-${kind}`, role: kind, runId: `run-${kind}` };
+}
+
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function persistenceFingerprint(root) {
+  const store = readV3Journal(root);
+  const history = readFileSync(store.files.history);
+  const current = readFileSync(store.files.current);
+  return {
+    historySha256: sha256(history),
+    currentSha256: sha256(current),
+    records: store.events.length,
+    lastEventHash: store.events.at(-1).eventHash,
+    lockExists: existsSync(gitAdminTopology(root).lock),
+  };
+}
+
+function cliEnv() {
+  return {
+    ...process.env,
+    PATH: ['C:\\Program Files\\Git\\cmd', 'C:\\Program Files\\Git\\bin', process.env.PATH]
+      .filter(Boolean)
+      .join(path.delimiter),
+    NO_COLOR: '1',
+  };
+}
+
+function runProjectMemory(root, args) {
+  return spawnSync(process.execPath, [CLI, '--root', root, ...args], {
+    encoding: 'utf8',
+    env: cliEnv(),
+    maxBuffer: 1024 * 1024,
+  });
 }
 
 export const CASES = Object.freeze([
@@ -238,6 +277,155 @@ export const CASES = Object.freeze([
         const inspect = renderInspectText(buildInspectV3(store, liveContextFromWorkspace(store.state.workspaceAtLastEvent)));
         assert.match(inspect, /FAILURES/);
         assert.match(inspect, /NEXT /);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    id: 'V3-008-inspect-live-dirty-and-head-not-fresh',
+    async run() {
+      if (!hasGit()) throw new CaseSkip('git.exe is not available');
+      const root = makeRepo();
+      try {
+        initializeV3(root, JSON.stringify(INIT), { clock });
+        let store = readV3Journal(root);
+        appendV3(root, recipeTask(store, { actor: actor(), title: 'Ship memory' }, { clock }), { clock });
+        store = readV3Journal(root);
+        appendV3(root, recipeStart(store, { actor: actor(), approach: 'recipes' }, { clock }), { clock });
+        store = readV3Journal(root);
+        appendV3(root, recipeEvidence(store, {
+          actor: actor(),
+          expected: 'tests pass',
+          actual: 'found=1 executed=1 passed=1',
+          exitCode: 0,
+        }, { clock }), { clock });
+        store = readV3Journal(root);
+        const taskId = store.state.tasks[0].taskId;
+        const beforeDirty = persistenceFingerprint(root);
+        const readyClean = runProjectMemory(root, ['inspect', 'ready', '--json']);
+        assert.equal(readyClean.status, 0, readyClean.stderr);
+        assert.deepEqual(persistenceFingerprint(root), beforeDirty);
+        const cleanView = JSON.parse(readyClean.stdout);
+        writeFileSync(path.join(root, 'README.md'), 'dirty live inspect\n');
+        const afterDirtyWrite = persistenceFingerprint(root);
+        assert.deepEqual(afterDirtyWrite, beforeDirty);
+        const readyDirty = runProjectMemory(root, ['inspect', 'ready', '--json']);
+        assert.equal(readyDirty.status, 0, readyDirty.stderr);
+        assert.deepEqual(persistenceFingerprint(root), beforeDirty);
+        const dirtyView = JSON.parse(readyDirty.stdout);
+        assert.equal(dirtyView.freshness[taskId], 'stale');
+        git(root, ['add', 'README.md']);
+        git(root, ['commit', '-qm', 'live head change']);
+        const afterHead = persistenceFingerprint(root);
+        assert.deepEqual(afterHead, beforeDirty);
+        const readyHead = runProjectMemory(root, ['inspect', 'ready', '--json']);
+        assert.equal(readyHead.status, 0, readyHead.stderr);
+        assert.deepEqual(persistenceFingerprint(root), beforeDirty);
+        const headView = JSON.parse(readyHead.stdout);
+        assert.notEqual(headView.freshness[taskId], 'fresh');
+        assert.notEqual(cleanView.freshness[taskId], 'stale');
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    id: 'V3-009-user-reject-requires-next-and-links-feedback',
+    async run() {
+      if (!hasGit()) throw new CaseSkip('git.exe is not available');
+      const root = makeRepo();
+      try {
+        initializeV3(root, JSON.stringify(INIT), { clock });
+        let store = readV3Journal(root);
+        appendV3(root, recipeTask(store, { actor: actor(), title: 'Ship memory' }, { clock }), { clock });
+        store = readV3Journal(root);
+        appendV3(root, recipeStart(store, { actor: actor(), approach: 'recipes' }, { clock }), { clock });
+        store = readV3Journal(root);
+        appendV3(root, recipeEvidence(store, {
+          actor: actor(),
+          expected: 'tests pass',
+          actual: 'found=1 executed=1 passed=1 failed=0',
+          exitCode: 0,
+        }, { clock }), { clock });
+        store = readV3Journal(root);
+        appendV3(root, recipeResult(store, {
+          actor: actor(), expected: 'pass', actual: 'pass',
+        }, { clock }), { clock });
+        store = readV3Journal(root);
+        const resultId = store.state.results[0].resultId;
+        const verification = store.state.results[0].verification;
+        const before = persistenceFingerprint(root);
+        const missing = runProjectMemory(root, ['record', 'reject', '--as', 'user', '--result', resultId]);
+        assert.notEqual(missing.status, 0, missing.stdout);
+        assert.equal(missing.stdout, '');
+        assert.match(missing.stderr, /--next/i);
+        assert.deepEqual(persistenceFingerprint(root), before);
+        const coordinator = runProjectMemory(root, [
+          'record', 'reject', '--as', 'coordinator', '--result', resultId, '--next', 'Retry with a new Attempt',
+        ]);
+        assert.notEqual(coordinator.status, 0, coordinator.stdout);
+        assert.equal(coordinator.stdout, '');
+        assert.match(coordinator.stderr, /only the user/i);
+        assert.deepEqual(persistenceFingerprint(root), before);
+        const rejected = runProjectMemory(root, [
+          'record', 'reject', '--as', 'user', '--result', resultId, '--next', 'Retry with a new Attempt',
+        ]);
+        assert.equal(rejected.status, 0, rejected.stderr);
+        store = readV3Journal(root);
+        assert.equal(store.events.at(-3).eventType, 'next_action.recorded');
+        assert.equal(store.events.at(-2).eventType, 'evidence.recorded');
+        assert.equal(store.events.at(-1).eventType, 'feedback.recorded');
+        assert.equal(store.state.feedback[0].disposition, 'rejected');
+        assert.equal(store.state.feedback[0].nextActionId, store.state.nextActions[0].nextActionId);
+        assert.equal(store.state.nextActions[0].action, 'Retry with a new Attempt');
+        assert.equal(store.state.results[0].acceptance, 'rejected');
+        assert.equal(store.state.results[0].verification, verification);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    id: 'V3-010-public-class-function-ready',
+    async run() {
+      if (!hasGit()) throw new CaseSkip('git.exe is not available');
+      const root = makeRepo();
+      try {
+        initializeV3(root, JSON.stringify(INIT), { clock });
+        const created = runProjectMemory(root, [
+          'record', 'task',
+          '--title', 'Ship function',
+          '--priority', 'core',
+          '--size', 'S',
+          '--class', 'function',
+        ]);
+        assert.equal(created.status, 0, created.stderr);
+        const taskId = JSON.parse(runProjectMemory(root, ['inspect', '--json']).stdout)
+          .activeTasks.find((item) => item.title === 'Ship function')?.taskId;
+        const ready = runProjectMemory(root, ['inspect', 'ready', '--json']);
+        assert.equal(ready.status, 0, ready.stderr);
+        const readyView = JSON.parse(ready.stdout);
+        assert.equal(readyView.buildFirst.passed, false);
+        assert.equal(readyView.availableTasks.find((item) => item.id === taskId)?.class, 'function');
+
+        const omitted = runProjectMemory(root, ['record', 'task', '--title', 'Unclassified public task']);
+        assert.equal(omitted.status, 0, omitted.stderr);
+        const omittedId = JSON.parse(runProjectMemory(root, ['inspect', '--json']).stdout)
+          .activeTasks.find((item) => item.title === 'Unclassified public task')?.taskId;
+        const omittedReady = JSON.parse(runProjectMemory(root, ['inspect', 'ready', '--json']).stdout);
+        assert.equal(omittedReady.availableTasks.some((item) => item.id === omittedId), false);
+        assert.equal(
+          omittedReady.excludedTasks.some((item) => item.taskId === omittedId && item.reason === 'unclassified-task-class'),
+          true,
+        );
+
+        const beforeUnknown = persistenceFingerprint(root);
+        const unknown = runProjectMemory(root, ['record', 'task', '--title', 'Mystery', '--class', 'mystery']);
+        assert.notEqual(unknown.status, 0, unknown.stdout);
+        assert.equal(unknown.stdout, '');
+        assert.match(unknown.stderr, /task\.class is not an allowed enum/i);
+        assert.deepEqual(persistenceFingerprint(root), beforeUnknown);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }

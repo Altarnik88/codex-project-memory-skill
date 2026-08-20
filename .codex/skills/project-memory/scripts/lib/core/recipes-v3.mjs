@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { MemoryError, buildEnvelopeV3, foldV3 } from './domain-v3.mjs';
-import { captureAuthoritativeInput } from './input-v3.mjs';
-import { appendV3, readV3Journal } from './journal-v3.mjs';
+import { MemoryError } from './domain-v3.mjs';
+import { appendV3Batch } from './journal-v3.mjs';
 
 function slug(value) {
   const normalized = String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -289,22 +288,57 @@ export function recipeFail(store, options, { clock } = {}) {
 }
 
 export function recipeAccept(store, options, { clock } = {}) {
-  if (options.actor.kind !== 'user') throw new MemoryError('only the user may accept a result', 2);
+  if (options.actor.kind !== 'user') throw new MemoryError('only the user may accept or reject a result', 2);
+  const rejected = Boolean(options.reject);
   const resultId = options.result || store.state.results.at(-1)?.resultId;
-  if (!resultId) throw new MemoryError('accept requires --result', 2);
+  if (!resultId) throw new MemoryError(rejected ? 'record reject requires --result' : 'accept requires --result', 2);
+  const result = store.state.results.find((item) => item.resultId === resultId);
+  if (!result) throw new MemoryError('result is unknown', 2);
+  const next = typeof options.next === 'string' ? options.next.trim() : '';
+  if (rejected && !next) throw new MemoryError('record reject requires --next', 2);
   const feedbackId = `feedback-${randomUUID().slice(0, 12)}`;
   const evidenceId = `evidence-user-${randomUUID().slice(0, 8)}`;
+  const nextActionId = rejected ? `next-${randomUUID().slice(0, 12)}` : null;
   const occurredAt = iso(clock);
   const evidence = recipeEvidence(store, {
     ...options,
     id: evidenceId,
     kind: 'user_message',
     source: 'user',
-    expected: 'explicit user acceptance',
-    actual: options.why || 'accepted',
+    expected: rejected ? 'explicit user rejection' : 'explicit user acceptance',
+    actual: options.why || (rejected ? 'rejected' : 'accepted'),
     authorizing: false,
     exitCode: 0,
   }, { clock });
+  const nextAction = rejected ? draftJson({
+    eventType: 'next_action.recorded',
+    occurredAt,
+    actor: options.actor,
+    subject: { type: 'next_action', id: nextActionId },
+    goalId: result.goalId,
+    taskId: result.taskId,
+    supersedes: [],
+    contradicts: [],
+    evidenceRefs: [],
+    sensitivity: 'internal',
+    payload: {
+      nextAction: {
+        nextActionId,
+        goalId: result.goalId,
+        criterionIds: result.criterionIds ?? [],
+        taskId: result.taskId,
+        attemptId: result.attemptId,
+        actor: options.actor,
+        ownerActor: options.actor,
+        action: next,
+        rationale: options.why || 'The user rejected this result',
+        expectedOutcome: options.expected || 'A different approach satisfies the user',
+        verificationMethod: 're-run with a new Attempt',
+        execution: 'planned',
+        sourceFeedbackIds: [feedbackId],
+      },
+    },
+  }) : null;
   const feedback = draftJson({
     eventType: 'feedback.recorded',
     occurredAt,
@@ -318,48 +352,19 @@ export function recipeAccept(store, options, { clock } = {}) {
       feedback: {
         feedbackId,
         subjectId: resultId,
-        disposition: options.reject ? 'rejected' : 'satisfied',
-        acceptance: options.reject ? 'rejected' : 'accepted',
-        statement: options.why || (options.reject ? 'rejected' : 'accepted'),
+        disposition: rejected ? 'rejected' : 'satisfied',
+        acceptance: rejected ? 'rejected' : 'accepted',
+        statement: options.why || (rejected ? 'rejected' : 'accepted'),
         evidenceId,
+        ...(rejected ? { nextActionId } : {}),
       },
     },
   });
-  return { evidence, feedback };
+  return rejected ? { nextAction, evidence, feedback } : { evidence, feedback };
 }
 
-export function applyRecipes(root, drafts, options) {
-  const store = readV3Journal(root);
-  let events = store.events;
-  let state = store.state;
-  const recordedAt = iso(options?.clock);
-  const workspaceAtRecord = options?.workspace ?? {
-    head: 'unavailable',
-    branch: 'unknown',
-    dirty: false,
-    statusFingerprint: sha(`unavailable:${recordedAt}`),
-    fingerprintPartial: true,
-    capturedAt: recordedAt,
-  };
-  for (const draftInput of drafts) {
-    const draft = captureAuthoritativeInput(draftInput);
-    const last = events.at(-1);
-    const event = buildEnvelopeV3(draft, {
-      epochId: last.epochId,
-      sequence: last.sequence + 1,
-      recordedAt,
-      workspaceAtRecord,
-      previousEventHash: last.eventHash,
-      state,
-    });
-    events = [...events, event];
-    state = foldV3(events);
-  }
-  const receipts = [];
-  for (const draft of drafts) {
-    receipts.push(appendV3(root, draft, options));
-  }
-  return receipts;
+export function applyRecipes(root, draftsOrBuilder, options) {
+  return appendV3Batch(root, draftsOrBuilder, options);
 }
 
 export function recipePacket(store, options, { clock } = {}) {
@@ -404,7 +409,10 @@ export function recipeAssign(store, options, { clock } = {}) {
   if (!taskIds.length) throw new MemoryError('record assign requires a task', 2);
   const packetId = options.packet || `packet-${slug(taskIds.join('-'))}`;
   const assignmentId = options.assignment || `assignment-${slug(packetId)}-${store.state.assignments.length + 1}`;
-  const actorId = options.assignee || options.actor.id;
+  if (typeof options.assignee !== 'string' || !options.assignee.trim()) {
+    throw new MemoryError('record assign requires --assignee', 2);
+  }
+  const actorId = options.assignee;
   return draftJson({
     eventType: 'assignment.recorded',
     occurredAt: iso(clock),

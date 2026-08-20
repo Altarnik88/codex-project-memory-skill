@@ -27,9 +27,26 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+      - name: Set up Python for local official-installer dest-exists smoke
+        if: matrix.os != 'macos-latest'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Check out local official skill-installer stub
+        if: matrix.os != 'macos-latest'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: openai/skills
+          ref: 49f948faa9258a0c61caceaf225e179651397431
+          sparse-checkout: skills/.system/skill-installer
+          path: .ci/openai-skills
+          persist-credentials: false
+      - name: Provision local official-installer stub for dest-exists smoke
+        if: matrix.os != 'macos-latest'
+        run: node -e "const fs=require('fs');const path=require('path');const os=require('os');const src=path.join(process.cwd(),'.ci','openai-skills','skills','.system','skill-installer');const dest=path.join(os.homedir(),'.codex','skills','.system','skill-installer');if(!fs.existsSync(path.join(src,'scripts','install-skill-from-github.py'))) process.exit(1);fs.mkdirSync(dest,{recursive:true});fs.cpSync(src,dest,{recursive:true});if(!fs.existsSync(path.join(dest,'scripts','install-skill-from-github.py'))) process.exit(1);"
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
-      - name: Validate package and helper
+      - name: Validate package, skill tests, dest-exists smoke, and forward acceptance
         run: npm run check
       - name: Audit development tooling
         run: npm run audit:dev

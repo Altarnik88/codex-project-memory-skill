@@ -50,4 +50,4 @@ The gate passes only after a succeeded Result for a `core` `function` or `connec
 
 ## Recipe fields
 
-`record task` accepts `--title` plus optional `--priority`, `--size`, `--complexity`, `--risk`, and structured `--file` drafts for the remaining fields.
+`record task` accepts `--title` plus optional `--priority`, `--size`, `--complexity`, `--risk`, and `--class`. Omitting `--class` persists `unclassified`. `--class` is valid only on `record task`; unknown values are rejected with no journal effect. Structured `--file` drafts remain for the remaining fields.

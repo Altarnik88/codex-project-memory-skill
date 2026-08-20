@@ -2,9 +2,9 @@
   "name": "codex-project-memory-skill",
   "version": "1.0.0",
   "private": true,
-  "description": "Public source package for the unofficial Project Memory Skill for Codex",
+  "description": "Unofficial Codex Skill for bounded, evidence-sensitive project continuity. GitHub-distributed under MIT; not published to npm.",
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Altarnik88/codex-project-memory-skill.git"
@@ -17,10 +17,21 @@
   "engines": {
     "node": ">=22 <25"
   },
+  "files": [
+    ".codex/skills/project-memory",
+    "AGENTS.md",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "examples",
+    "package.json"
+  ],
   "scripts": {
     "test": "node .codex/skills/project-memory/scripts/test-project-memory.mjs",
     "validate": "node scripts/validate-package.mjs",
-    "check": "npm run validate && npm test",
+    "test:package": "node scripts/test-package.mjs",
+    "test:forward": "node scripts/test-forward-acceptance.mjs",
+    "check": "npm run validate && npm test && npm run test:package && npm run test:forward",
     "audit:dev": "npm audit --audit-level=high"
   },
   "devDependencies": {

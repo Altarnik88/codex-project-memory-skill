@@ -112,10 +112,10 @@ function parse(argv) {
     positionals: [], root: process.cwd(), rootExplicit: false, file: null, stdin: false,
     dryRun: false, json: false, tail: 10, subject: null, handoff: null, schema: null, to: null,
     migrationAction: 'start', graph: null, timeoutMs: 10000,
-    title: null, task: null, attempt: null, as: null, why: null, result: null, approach: null,
+    title: null, task: null, attempt: null, as: null, actorId: null, runId: null, why: null, result: null, approach: null,
     expected: null, actual: null, impact: null, criterion: null, goal: null, execution: null,
-    next: null, blocked: false,
-    priority: null, size: null, complexity: null, risk: null, packet: null, assignment: null,
+    next: null, blocked: false, kind: null, exitCode: null, assignee: null,
+    priority: null, size: null, complexity: null, risk: null, class: null, packet: null, assignment: null,
     slots: null, found: null, executed: null, passed: null, failed: null, skipped: null,
     resourceLimit: null,
     delimiter: delimiterIndex !== -1, passthrough,
@@ -154,6 +154,15 @@ function parse(argv) {
     else if (value === '--task') { mark(value); options.task = takeValue('--task requires an ID'); }
     else if (value === '--attempt') { mark(value); options.attempt = takeValue('--attempt requires an ID'); }
     else if (value === '--as') { mark(value); options.as = takeValue('--as requires an actor kind'); }
+    else if (value === '--actor-id') { mark(value); options.actorId = takeValue('--actor-id requires an ID'); }
+    else if (value === '--run-id') { mark(value); options.runId = takeValue('--run-id requires an ID'); }
+    else if (value === '--assignee') { mark(value); options.assignee = takeValue('--assignee requires an ID'); }
+    else if (value === '--kind') { mark(value); options.kind = takeValue('--kind requires a value'); }
+    else if (value === '--exit-code') {
+      mark(value);
+      options.exitCode = Number(takeValue('--exit-code requires a value'));
+      if (!Number.isInteger(options.exitCode)) throw new MemoryError('--exit-code must be an integer');
+    }
     else if (value === '--why') { mark(value); options.why = takeValue('--why requires a value'); }
     else if (value === '--result') { mark(value); options.result = takeValue('--result requires an ID'); }
     else if (value === '--approach') { mark(value); options.approach = takeValue('--approach requires a value'); }
@@ -169,6 +178,7 @@ function parse(argv) {
     else if (value === '--size') { mark(value); options.size = takeValue('--size requires a value'); }
     else if (value === '--complexity') { mark(value); options.complexity = takeValue('--complexity requires a value'); }
     else if (value === '--risk') { mark(value); options.risk = takeValue('--risk requires a value'); }
+    else if (value === '--class') { mark(value); options.class = takeValue('--class requires a value'); }
     else if (value === '--packet') { mark(value); options.packet = takeValue('--packet requires an ID'); }
     else if (value === '--assignment') { mark(value); options.assignment = takeValue('--assignment requires an ID'); }
     else if (value === '--slots') {
@@ -255,9 +265,9 @@ async function dispatchCommandHandler(resolveIo, property, fallback, context, ar
 function scanInvocation(argv) {
   const valueFlags = new Set([
     '--root', '--file', '--tail', '--subject', '--handoff', '--schema', '--to', '--graph', '--timeout-ms',
-    '--title', '--task', '--attempt', '--as', '--why', '--result', '--approach', '--expected', '--actual',
-    '--impact', '--criterion', '--goal', '--execution', '--next',
-    '--priority', '--size', '--complexity', '--risk', '--packet', '--assignment', '--slots',
+    '--title', '--task', '--attempt', '--as', '--actor-id', '--run-id', '--assignee', '--why', '--result', '--approach', '--expected', '--actual',
+    '--impact', '--criterion', '--goal', '--execution', '--next', '--kind', '--exit-code',
+    '--priority', '--size', '--complexity', '--risk', '--class', '--packet', '--assignment', '--slots',
     '--found', '--executed', '--passed', '--failed', '--skipped',
   ]);
   const flags = new Set();

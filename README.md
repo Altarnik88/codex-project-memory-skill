@@ -1,229 +1,161 @@
-# Project Memory для Codex
+# Project Memory
 
-> **Правовой статус:** этот публичный, source-visible репозиторий предоставлен только как материал для просмотра и оценки. Лицензия на копирование, изменение, распространение или использование пока не выдана. Все команды получения, копирования, установки и запуска ниже предназначены исключительно для владельца или пользователей с отдельным разрешением. Публичная доступность исходников сама по себе разрешением не является.
+Project Memory is an unofficial Codex Skill for bounded, evidence-sensitive project continuity across fresh chats. It keeps a small, checkable record next to the repository — goals, tasks, attempts, evidence, failures, and drift — and treats that record as navigation, not authority. Agent words are not evidence. Only the user may accept or reject a result.
 
-Новый чат начинает работу почти с чистого листа. Даже если код и Git-история никуда не исчезли, у агента больше нет живого контекста: зачем проект устроен именно так, какие ограничения нельзя нарушать, что уже проверялось и насколько это доказательство устарело. `project-memory` сохраняет небольшой, проверяемый снимок такого контекста прямо рядом с репозиторием — и при этом постоянно напоминает, что память не заменяет исходники, Git и повторную проверку.
+A Coordinator is optional. It is a scheduling, packet, and verification protocol: it reads ready work and records packets, assignments, and independent verification. It is not a daemon, process runner, network client, or interview, and it launches nothing. There is no top-level `coordinate` command.
 
-Это самостоятельная публичная упаковка Skill для Codex, предназначенная для оценки владельцем и отдельно авторизованными пользователями. В ней нет памяти какого-либо реального проекта, исходников приложения или пользовательских данных.
+Anyone may download, install, use, modify, and redistribute this repository and Skill under the [MIT License](LICENSE). `package.json` stays `"private": true` so the package cannot be accidentally published to npm; distribution is GitHub, not the npm registry.
 
-> Команды с буквальным путём `.codex/...` ниже предполагают, что текущая директория — корень целевого Git-репозитория. Из подкаталога или при глобальной установке укажите разрешённый вызывающей стороной абсолютный путь к `project-memory.mjs`; сам helper всё равно найдёт корень целевого worktree. Опциональный `--root` допустим только с точным путём к этому корню.
+Публичная установка, использование, изменение и распространение с GitHub разрешены лицензией [MIT](LICENSE). `private: true` — только защита от публикации в npm.
 
-## Что хранится
+This is not a release, not “ready”, and not affiliated with OpenAI.
 
-Один полный snapshot содержит:
+Command marks: `[syntax]` = verified against the official installer source or helper usage/source. `[not executed]` = not run in a temp env. Remote GitHub install was **not** executed. Do not treat this as `REMOTE_INSTALL_VERIFIED`.
 
-- устойчивые цели, архитектурные границы и рабочие правила;
-- активную работу, решения, недавнюю работу и нерешённые вопросы;
-- датированное validation evidence с точным scope;
-- короткие следующие шаги;
-- ссылки только на выбранные, закоммиченные текстовые файлы с SHA-256;
-- снимок Git-состояния: `HEAD`, ветку, dirty-флаг и ограниченный fingerprint статуса.
+Literal `.codex/...` helper paths assume the current directory is the target Git repository top-level. From a subdirectory or a global install, pass the caller-resolved helper path. Optional `--root` must name that exact top-level.
 
-Схема намеренно узкая: неизвестные поля запрещены, строки и массивы ограничены, абсолютные пути и многострочные дампы не принимаются. Память должна содержать безопасные выводы, а не сырой материал.
+## What it is
 
-```mermaid
-flowchart LR
-    S["Исходники и Git"] -->|"проверка source hash и drift"| H["HISTORY.ndjson\nавторитетный журнал"]
-    H -->|"последний snapshot"| C["CURRENT.json\nзаменяемая проекция"]
-    C --> I["inspect в новом чате"]
-    I -->|"перепроверить факты"| S
+A new chat starts almost blank. Memory is not a substitute for sources, Git, or a rerun.
+
+- Preferred writes are v3 recipes (`record …`). v1 `checkpoint` remains a compatibility path for a v1 store.
+- `HISTORY.ndjson` is the authoritative append-only journal. `CURRENT.json` is a replaceable projection. `inspect ready` / `inspect wave` are read-only and do not repair it; `rebuild` is the projection-repair seam.
+- Attempt/`report` is not evidence. Agent words are not evidence. Only the user may accept or reject a result (`--as user`).
+- Graphify is optional. A Coordinator process is optional and launches nothing. There is no daemon, network client, interview, or top-level `coordinate` command.
+
+This public package contains no real project memory, application sources, or user data. Runtime store: `<repo>/.codex/project-memory`. Skill files: `%CODEX_HOME%\skills\project-memory` after a global install (default `CODEX_HOME=%USERPROFILE%\.codex`). The npm package identity is `1.0.0`; helper `--version` prints `project-memory 2.0.0`. That split is the repository package vs the skill/helper contract — not a 1.0.0 product release and not user acceptance. User acceptance for this repository remains pending.
+
+Details: [SKILL.md](.codex/skills/project-memory/SKILL.md), [installation.md](.codex/skills/project-memory/references/installation.md), [project-execution.md](.codex/skills/project-memory/references/project-execution.md).
+
+Project sources, evidence, and user decisions enter Project Memory through validated recipes. The append-only journal is authoritative; `CURRENT.json` is a rebuildable projection. The optional Coordinator reads derived state and records packets, waves, and verification requests. It is not a daemon and launches nothing. Executors run outside the protocol and return through the same write path.
+
+## Install from GitHub
+
+Requires Git, Node.js `>=22 <25`, and the official Codex skill-installer already present under `%USERPROFILE%\.codex\skills\.system\skill-installer`.
+
+Default `--ref main` is the older published **v1** tree, not this vNext work. Pass an explicit git ref that actually exists on GitHub. Unpushed local WIP is not installed by `--ref main`. Do not use `--url` with a slash-containing branch name (the URL parser takes only the first path segment). The installer aborts if the destination exists and leaves that directory unchanged. No `--force`. No backup. `SKILL.md` must exist in the skill directory. Do not copy a consumer or global skill tree back into this repository.
+
+```text
+python "%USERPROFILE%\.codex\skills\.system\skill-installer\scripts\install-skill-from-github.py" --repo Altarnik88/codex-project-memory-skill --path .codex/skills/project-memory --ref <git-ref>
 ```
 
-`HISTORY.ndjson` — авторитетный append-only журнал. События образуют линейную hash-chain: каждое содержит полный snapshot, хэш предыдущего события и собственные контрольные хэши. `CURRENT.json` — удобная проекция последнего события, которую можно заменить; чтение сообщает, если она отсутствует, устарела или невалидна, но не переписывает её. Следующий checkpoint согласует проекцию под эксклюзивной блокировкой.
+`[syntax]` against local official installer source. `[not executed]`
 
-## Что это гарантирует — и чего не гарантирует
+After install, restart Codex (or start a new session) so `$project-memory` is rediscovered. Discovery is session-start, not a live watch.
 
-Helper строго проверяет схему, размеры, форму журнала и hash-chain; ограничивает пути репозиторием; при подготовке checkpoint проверяет выбранные source refs против чистого committed `HEAD`; осторожно работает с lock-файлом, hard links и reparse/alias targets. `validate` проверяет журнал, hash-chain, projection и безопасность путей. Live source drift и Git drift показывает `inspect`; именно его нужно запускать, чтобы сравнить сохранённый snapshot с текущим checkout. Незавершённый хвост журнала без перевода строки читатели игнорируют, а checkpoint может восстановить состояние под блокировкой.
+Fallback when the installer cannot run: copy `.codex/skills/project-memory` into the destination only if that directory is absent. See [installation.md](.codex/skills/project-memory/references/installation.md). Public GitHub clone, install, and use are permitted by the [MIT License](LICENSE).
 
-Но это не tamper-proof хранилище. Тот, кто может целиком переписать файлы и код проверки, может пересобрать цепочку. Это также не backup, не система авторизации, не DLP, не универсальный secret/PII scanner и не обещание обнаружить любой drift. Pattern scanning — best effort; успешные `lint`, dry run или `validate` не доказывают безопасность содержания. Исторический PASS остаётся датированным прошлым фактом, пока проверка не запущена снова.
+## Update
 
-Публичная v1 имеет жёсткий предел `HISTORY.ndjson` в 8 MiB и не делает автоматический rollover, архивирование, upgrade или reconciliation. Журнал один и линейный. Read-only команды допустимы в linked worktree, но `init` и checkpoint там отклоняются: расходящиеся журналы не сливаются, а union merge для hash-chained NDJSON небезопасен. Cross-platform CI настроен для Windows, Linux и macOS на Node 22/24, однако универсальная переносимость не обещается до успешного выполнения этой матрицы в опубликованном репозитории.
-
-## Быстрый старт
-
-Требуются Git и Node.js `>=22 <25`. Npm-зависимостей у runtime helper нет; Ajv используется только для проверки этой упаковки. Следующие действия разрешены только владельцу или пользователю, который отдельно получил права на использование.
-
-### Получение исходников авторизованным пользователем
-
-PowerShell:
+Remove **only** the installed skill directory, then reinstall with the intended `--ref`. Restart Codex after the new copy is in place.
 
 ```powershell
-git clone https://github.com/Altarnik88/codex-project-memory-skill.git codex-project-memory-skill
-Set-Location codex-project-memory-skill
+Remove-Item -Recurse -Force (Join-Path ($env:CODEX_HOME) 'skills\project-memory')
+# if CODEX_HOME is unset: Join-Path $env:USERPROFILE '.codex\skills\project-memory'
 ```
-
-POSIX shell:
 
 ```bash
-git clone https://github.com/Altarnik88/codex-project-memory-skill.git codex-project-memory-skill
-cd codex-project-memory-skill
+rm -rf "${CODEX_HOME:-$HOME/.codex}/skills/project-memory"
 ```
 
-Клонирование технически возможно из публичного репозитория, но текущий статус `UNLICENSED` не даёт широкой публике прав на дальнейшее копирование, изменение, распространение или использование.
+`[syntax]` against installer abort-if-exists. `[executed in temp CODEX_HOME]` for dest-exists refuse of a temp skill copy.
 
-### Project-local установка авторизованным пользователем
+Do not delete `<repo>/.codex/project-memory`.
 
-Перед копированием убедитесь, что `.codex/skills/project-memory` в целевом репозитории отсутствует. Project-local вариант можно коммитить вместе с целевым проектом только в пределах полученного разрешения.
+## Uninstall
 
-PowerShell, запущенный в корне целевого репозитория:
+Delete only `%CODEX_HOME%\skills\project-memory` (default `%USERPROFILE%\.codex\skills\project-memory`). Never delete the consumer store `<repo>/.codex/project-memory`. A project-local skill copy at `<repo>/.codex/skills/project-memory` is separate from the store.
 
 ```powershell
-$packageRoot = Resolve-Path 'C:\authorized\path\codex-project-memory-skill'
-New-Item -ItemType Directory -Force .codex\skills | Out-Null
-Copy-Item -Recurse (Join-Path $packageRoot '.codex\skills\project-memory') .codex\skills\
-node .codex\skills\project-memory\scripts\project-memory.mjs doctor
+Remove-Item -Recurse -Force (Join-Path ($env:CODEX_HOME) 'skills\project-memory')
+# if CODEX_HOME is unset: Join-Path $env:USERPROFILE '.codex\skills\project-memory'
 ```
-
-POSIX shell, запущенный в корне целевого репозитория:
 
 ```bash
-package_root=/authorized/path/codex-project-memory-skill
-mkdir -p .codex/skills
-cp -R "$package_root/.codex/skills/project-memory" .codex/skills/
-node .codex/skills/project-memory/scripts/project-memory.mjs doctor
+rm -rf "${CODEX_HOME:-$HOME/.codex}/skills/project-memory"
 ```
 
-После project-local установки и проверки, всё ещё из корня целевого репозитория:
+`[syntax]` against installer dest path. `[not executed]`
+
+## First use
+
+From the **target** Git worktree, after install and a Codex restart. Skip writes for read-only, trivial, or no-op tasks.
 
 ```bash
-node .codex/skills/project-memory/scripts/project-memory.mjs init
-node .codex/skills/project-memory/scripts/project-memory.mjs inspect
+node "%USERPROFILE%\.codex\skills\project-memory\scripts\project-memory.mjs" doctor
 ```
 
-`init` создаёт `.codex/project-memory/HISTORY.ndjson` и `CURRENT.json` с generic source-less snapshot. Он откажется поверх уже инициализированного store. До первого commit допустимы только пустые `sourceRefs`.
+`[syntax]` against helper usage/source. `[not executed]`
 
-### Глобальная установка и invocation авторизованным пользователем
-
-Глобальный каталог содержит только Skill. Runtime store по-прежнему создаётся в `<repo>/.codex/project-memory`, а не рядом с глобальной установкой. Перед копированием убедитесь, что глобального каталога `project-memory` ещё нет, чтобы не перезаписать другую установку. Для свежего целевого репозитория порядок первого запуска одинаков на всех платформах: `doctor`, затем `init`, затем `inspect`. `doctor` безопасно покажет неинициализированный store; если вызвать `inspect` до `init`, helper сообщит об отсутствующем авторитетном `HISTORY.ndjson` и не создаст его автоматически.
-
-PowerShell:
-
-```powershell
-$packageRoot = Resolve-Path 'C:\authorized\path\codex-project-memory-skill'
-New-Item -ItemType Directory -Force (Join-Path $env:USERPROFILE '.codex\skills') | Out-Null
-Copy-Item -Recurse (Join-Path $packageRoot '.codex\skills\project-memory') (Join-Path $env:USERPROFILE '.codex\skills\')
-$projectMemoryHelper = Join-Path $env:USERPROFILE '.codex\skills\project-memory\scripts\project-memory.mjs'
-# Выполнять из корня целевого Git-репозитория:
-node $projectMemoryHelper doctor
-node $projectMemoryHelper init
-node $projectMemoryHelper inspect
-```
-
-POSIX shell:
+- Uninitialized: `doctor` reports `journal=uninitialized` and does not create a store. Then `init --schema 3 --file` with the bundled `assets/init-v3.template.json`.
+- Already initialized: `doctor` reports `store=v3`. Do not `init` again.
+- `init` refuses an initialized store (no-effect).
 
 ```bash
-package_root=/authorized/path/codex-project-memory-skill
-mkdir -p "$HOME/.codex/skills"
-cp -R "$package_root/.codex/skills/project-memory" "$HOME/.codex/skills/"
-project_memory_helper="$HOME/.codex/skills/project-memory/scripts/project-memory.mjs"
-# Выполнять из корня целевого Git-репозитория:
-node "$project_memory_helper" doctor
-node "$project_memory_helper" init
-node "$project_memory_helper" inspect
+node "%USERPROFILE%\.codex\skills\project-memory\scripts\project-memory.mjs" inspect
+node "%USERPROFILE%\.codex\skills\project-memory\scripts\project-memory.mjs" inspect ready --json
 ```
 
-## Основные команды
+If `inspect ready` reports `plan.missing`, stop assigning; the helper does not interview. Core work: `record task --title "…" --priority core --class function`. Omitting `--class` stays `unclassified` and is not ready. `--as` is actor kind; `--actor-id` and `--run-id` are the writer (defaults `actor-<kind>` / `run-cli` cannot self-verify). `record assign` requires `--assignee`.
 
-Все примеры, кроме `snapshot template` и `--version`, выполняйте внутри целевого Git worktree.
+v1 compatibility: `init` without `--schema` still writes a generic source-less snapshot. Prefer v3 recipes. Implementation loop: [project-execution.md](.codex/skills/project-memory/references/project-execution.md).
+
+A task moves through plan → packet → assignment → attempt → report → independent verification → live freshness → user acceptance. Each transition is a guarded write. A rejected transition leaves the journal and projection unchanged. Context rollover starts a new actor, run, and attempt.
+
+## Existing initialized project
+
+Do not `init` again. Start with `inspect` / `inspect ready`. Continue only from the ready set. Stop assigning when `plan.missing` is nonempty. Mutating commands refuse linked worktrees.
 
 ```bash
-# Версия helper
-node .codex/skills/project-memory/scripts/project-memory.mjs --version
-
-# Диагностика repo, worktree, store, lock и projection
-node .codex/skills/project-memory/scripts/project-memory.mjs doctor
-
-# Инициализация generic snapshot; только primary worktree
-node .codex/skills/project-memory/scripts/project-memory.mjs init
-
-# Получить полный template для нового snapshot
-node .codex/skills/project-memory/scripts/project-memory.mjs snapshot template > snapshot.json
-
-# Получить канонический путь и SHA-256 выбранного чистого файла из HEAD
-node .codex/skills/project-memory/scripts/project-memory.mjs source hash docs/architecture.md
-
-# Проверить подготовленный snapshot без записи
-node .codex/skills/project-memory/scripts/project-memory.mjs lint --file snapshot.json
-node .codex/skills/project-memory/scripts/project-memory.mjs checkpoint --dry-run --file snapshot.json
-
-# Записать один полный snapshot; только coordinating/main agent
-node .codex/skills/project-memory/scripts/project-memory.mjs checkpoint --file snapshot.json
-
-# Прочитать актуальный контекст и drift
-node .codex/skills/project-memory/scripts/project-memory.mjs inspect
-
-# Проверить журнал, hash-chain, projection и безопасность путей
-node .codex/skills/project-memory/scripts/project-memory.mjs validate
-
-# Краткая история; tail ограничен диапазоном 1..100
-node .codex/skills/project-memory/scripts/project-memory.mjs history --tail 10
+node path/to/project-memory/scripts/project-memory.mjs inspect
+node path/to/project-memory/scripts/project-memory.mjs inspect ready --json
+node path/to/project-memory/scripts/project-memory.mjs validate
 ```
 
-Для checkpoint также поддерживается ровно один input через `--stdin`. `source hash` принимает Windows separators, а сохраняет forward slashes. Source ref должен быть существующим regular UTF-8 text file размером не более 1 MiB, tracked, non-ignored, clean в index/worktree, присутствовать в committed `HEAD` и совпадать с ним после LF-нормализации.
+`[syntax]` `[executed in temp CODEX_HOME]` for inspect / inspect ready; helper `validate` not re-run in this package task.
 
-### Snapshot — это полная замена
+## Safety boundaries
 
-Checkpoint принимает **полный** snapshot и заменяет им текущее логическое состояние; это не patch и не merge. Для существующего store скопируйте `.codex/project-memory/CURRENT.json` во временный рабочий файл, редактируйте копию и передайте именно её в `lint`/checkpoint. Никогда не редактируйте `CURRENT.json` или `HISTORY.ndjson` вручную.
+- Do not store secrets, tokens, PII, raw diffs, logs, stdout/stderr, or absolute paths.
+- `validate` checks journal/chain/projection/path safety. It is not a secret scanner, DLP, or proof that content is safe.
+- The helper is not tamper-proof, not a backup, and not an authorization system.
+- Successful `lint`, dry-run, or `validate` does not prove safety. Historical PASS is a dated fact until rerun.
+- Lock conflicts: never delete a lock silently. Follow [security-workflow.md](.codex/skills/project-memory/references/security-workflow.md).
+- Uninstall/update never touch the consumer store.
 
-PowerShell:
+## Verification vs freshness vs acceptance
 
-```powershell
-Copy-Item .codex\project-memory\CURRENT.json project-memory.next.json
-# Отредактируйте project-memory.next.json, сохранив все обязательные поля.
-node .codex\skills\project-memory\scripts\project-memory.mjs lint --file project-memory.next.json
-```
+These axes are independent:
 
-POSIX shell:
+| Axis | Meaning |
+|------|---------|
+| Attempt / report | `record start` / `record report` are not evidence |
+| Execution | What the Attempt/Result claims happened (`succeeded` needs authorizing `command`/`test` evidence) |
+| Verification | Independent check by a different `actorId` **and** `runId`; `record verify` requires `--failed` |
+| Freshness | Live recomputation from Git HEAD, dirty worktree, and evidence; a historical PASS is not a current PASS |
+| Acceptance | Only `record accept --as user` / `record reject --as user --next "…"`; stays `pending` otherwise |
 
-```bash
-cp .codex/project-memory/CURRENT.json project-memory.next.json
-# Отредактируйте project-memory.next.json, сохранив все обязательные поля.
-node .codex/skills/project-memory/scripts/project-memory.mjs lint --file project-memory.next.json
-```
+`record evidence` without `--exit-code` is `agent_report` and does not authorize `succeeded`. Authorizing path: `--kind command|test --exit-code 0`. Graphify never authorizes truth. Executor `record report` is not evidence. `inspect ready` / `inspect wave` do not repair `CURRENT.json`.
 
-Команда `snapshot template` предназначена для создания нового snapshot с нуля. Она не переносит текущее состояние и не должна использоваться как частичный update существующей памяти.
-
-### Рабочий source-backed пример
-
-В чистом clone этой упаковки есть небольшой committed anchor [`examples/source-anchor.md`](examples/source-anchor.md) и готовый [`examples/snapshot.source-backed.json`](examples/snapshot.source-backed.json). Авторизованный пользователь может проверить пример без записи store:
-
-```bash
-node .codex/skills/project-memory/scripts/project-memory.mjs source hash examples/source-anchor.md
-node .codex/skills/project-memory/scripts/project-memory.mjs lint --file examples/snapshot.source-backed.json
-node .codex/skills/project-memory/scripts/project-memory.mjs checkpoint --dry-run --file examples/snapshot.source-backed.json
-```
-
-Первая команда должна вернуть путь и LF-нормализованный SHA-256 `62af5258b065ded229d8519bc1e83f4e26e76dd7ce05af09ab3ac006e989c045`. В snapshot к ним добавлен короткий `purpose`: `Generic committed documentation anchor used by the source-backed example`. Для собственного проекта сначала выполните `source hash` над выбранным committed файлом, затем перенесите `path` и `contentSha256` в `sourceRefs`, добавьте безопасный `purpose` и ссылайтесь на этот path из соответствующих facts.
-
-## Source-backed workflow
-
-1. В начале нетривиальной задачи запустите `inspect`, но используйте результат только как карту.
-2. Проверьте релевантные утверждения по текущим исходникам, Git и реальному окружению. Не превращайте старый validation result в текущий PASS.
-3. Если задача создала действительно долговечный контекст, скопируйте текущую projection во временный файл и подготовьте полный replacement snapshot по [описанию схемы](.codex/skills/project-memory/references/schema.md) и [security workflow](.codex/skills/project-memory/references/security-workflow.md). Для нового store начните с template.
-4. Добавьте только необходимые source refs через `source hash`. Не кладите в snapshot diff, логи, stdout/stderr, записи БД, секреты или персональные данные.
-5. Запустите `lint`, затем `checkpoint --dry-run`, вручную просмотрите точный JSON и только после этого сделайте один checkpoint.
-6. После записи выполните `validate`, затем `inspect`: первая команда проверяет структуру/цепочку/projection/path safety, вторая сообщает live source и Git drift. Коммитьте store лишь если политика целевого репозитория и полномочия задачи этого требуют.
-
-Read-only, trivial, no-op и inconclusive задачи не должны создавать checkpoint. Запись выполняет только coordinating/main agent: это сохраняет одного владельца линейного журнала.
-
-## Подключение через AGENTS.md
-
-Готовый фрагмент находится в [`examples/AGENTS.snippet.md`](examples/AGENTS.snippet.md). Его смысл прост: обязать агента начать нетривиальную работу с read-only `inspect`, проверять память по живым источникам и разрешить checkpoint только координатору в конце действительно значимой задачи.
-
-Если Skill установлен глобально, не вставляйте в AGENTS.md несуществующий project-local путь. Попросите агента разрешить путь установленного Skill и запускать helper из целевого worktree.
+`inspect wave` is read-only. The Coordinator derives a ready pool, isolates overlapping ownership, batches 2–4 compatible tasks, and keeps XL unassigned. It only plans and records; external agents execute.
 
 ## Troubleshooting
 
-- **`current location is not inside a Git worktree`** — перейдите внутрь целевого репозитория. Если используете `--root`, он должен указывать ровно на top-level текущего worktree.
-- **`authoritative HISTORY.ndjson is missing`** — store не инициализирован или повреждён. Для нового репозитория используйте `init`; не создавайте journal вручную.
-- **Projection `missing`, `stale` или `invalid`** — журнал остаётся авторитетным. Read-only команды ничего не чинят; следующий разрешённый checkpoint обновит проекцию под lock.
-- **Lock conflict** — не удаляйте lock наугад. Сначала докажите, что writer не работает, проверьте metadata и common Git directory, затем выполните явную operator recovery по security workflow, после чего `doctor`, `validate` и dry run.
-- **Source ref отклонён** — файл должен быть bounded UTF-8, tracked, committed, non-ignored и без staged/worktree изменений. Сначала завершите и закоммитьте именно этот источник или уберите ref из snapshot.
-- **Linked worktree mutation refused** — записывайте journal только из primary worktree. Не копируйте и не сливайте расходящиеся stores.
-- **8 MiB limit reached** — v1 fail-closed; автоматического rollover нет. Нужна отдельная, явно спроектированная миграция/архивация, которой этот пакет пока не предоставляет.
-- **Sensitive-material rejection** — сообщение специально не повторяет найденное значение. Удалите сырые данные и запишите безопасное краткое утверждение; успешное повторное сканирование всё равно требует человеческого review.
+- **Installer: destination already exists** — remove only `%CODEX_HOME%\skills\project-memory`, then reinstall. No `--force`.
+- **Skill not listed after install** — restart Codex or open a new session.
+- **`--url` with a branch like `feat/foo`** — ref becomes `feat`. Use `--repo` + `--path` + `--ref`.
+- **`--ref main` installed old behavior** — that default is published v1, not this vNext work. Unpushed WIP is not on GitHub.
+- **`current location is not inside a Git worktree`** — run from the target repo; `--root` must be that top-level.
+- **`authoritative HISTORY.ndjson is missing` / `journal=uninitialized`** — store not initialized. Use `init` only for a new store.
+- **`inspect ready` `plan.missing`** — stop assigning. Supply Project, Goal, Criteria, and tasks. No interview mode.
+- **`--actor-id` / `--run-id` / `--assignee` / `--kind` / `--exit-code` / `--next` / `--class`** — supported public flags. `--as` is kind only. `--assignee` is the owned actor on `record assign`; writer `--actor-id` is not the assignee. Distinct `--actor-id` and `--run-id` are required for independent verification; omitted they default to `actor-<kind>` / `run-cli` and cannot self-verify. `--kind command|test --exit-code 0` is the authorizing evidence path; without `--exit-code` the record is `agent_report`. `record reject --as user` requires `--next` and links a NextAction. `--class` is valid only on `record task`; omitting it stays `unclassified`.
+- **Lock conflict** — operator recovery in the security workflow; then `doctor`, `validate`, dry-run.
+- **Linked worktree mutation refused** — write only from the primary worktree.
+- **8 MiB v1 journal** — v1 fail-closed; no automatic rollover.
 
-Для проверки самого пакета:
+## Development checks
+
+Canonical development repo only, after `npm ci --ignore-scripts`. This is the ajv-backed full suite, not first-use Diagnose on an installed skill. `npm run check` runs validate, skill tests, package tests (including PKG-014 local stub dest-exists smoke), and `test:forward` (FWD-000/FWD-001). PKG-014 is not remote GitHub install proof.
 
 ```bash
 npm ci --ignore-scripts
@@ -231,14 +163,16 @@ npm run check
 npm run audit:dev
 ```
 
-`check` проверяет публичную упаковку, schema/template, фиксированный payload Skill и запускает прямые тесты helper. `audit:dev` отдельно проверяет npm dependency graph, который нужен только для package/schema validation; у runtime helper npm-зависимостей нет.
+`[syntax]` against `package.json`. `[not executed]` in this documentation task.
 
-## Лицензия и статус проекта
+For isolated installer tests, set `CODEX_HOME` to a temp directory; see [installation.md](.codex/skills/project-memory/references/installation.md). Never commit a runtime `.codex/project-memory/` store.
 
-Репозиторий публичный и source-visible, но пока **не предоставляет лицензию на копирование, изменение, распространение или использование**. В `package.json` намеренно указано `UNLICENSED`, npm publication заблокирована через `private: true`, а вводящий в заблуждение `LICENSE` не добавлен. До выбора владельцем лицензии получите отдельное разрешение на любые описанные выше действия. Если владелец позже выберет, например, MIT или Apache-2.0, явно добавленная лицензия сможет разрешить публичное использование и reuse на её условиях.
+## License and status
 
-Это неофициальный community project. Он не связан с OpenAI, не одобрен и не поддерживается OpenAI. Названия Codex и OpenAI используются только для описания совместимости.
+The repository and Skill are public under the [MIT License](LICENSE). Anyone may download, install, use, modify, and redistribute them. `package.json` `"private": true` is npm accidental-publish protection; this package is GitHub-distributed and is not published to the npm registry.
+
+This is an unofficial community project. It is not affiliated with, endorsed by, or supported by OpenAI. “Codex” and “OpenAI” are used only to describe compatibility.
 
 ## English summary
 
-Project Memory is an unofficial Codex Skill for bounded, source-backed continuity across fresh chats. It keeps a hash-chained authoritative `HISTORY.ndjson`, a replaceable `CURRENT.json` projection, selected committed-source hashes, and bounded Git drift evidence. A checkpoint is a full replacement snapshot, never a patch or merge. Treat memory as navigation, not truth: `validate` checks the journal/chain/projection/path safety, while `inspect` reports live source and Git drift. The runtime has no npm dependencies, but Git and Node.js `>=22 <25` are required. Public v1 is capped at an 8 MiB linear journal, refuses mutation from linked worktrees, and uses best-effort sensitive-data guards. This source-visible repository is currently `UNLICENSED`; only the owner or separately authorized users may copy, install, modify, distribute, or use it. It is unofficial and not affiliated with OpenAI.
+Project Memory is bounded, evidence-sensitive project continuity across fresh Codex chats. Coordinator is an optional scheduling/packet/verification protocol, not a daemon or process runner. Install with the official skill-installer (`--repo Altarnik88/codex-project-memory-skill --path .codex/skills/project-memory --ref <git-ref>`); default `--ref main` is older v1 and does not contain unpushed WIP. Restart Codex, then `doctor` and `inspect` / `inspect ready` from the target worktree. Prefer v3 recipes. Treat memory as navigation: `validate` checks structure, `inspect` reports live Git drift, verification/freshness/acceptance stay separate, and only `--as user` accepts. MIT permits public GitHub install and use; see [LICENSE](LICENSE). This tree is not a verified remote install or a “ready” release. User acceptance remains pending.
